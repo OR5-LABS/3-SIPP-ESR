@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim cosim rvfi zcb trig debug priv axi rtos rtos-suite arch test bench coremark dhrystone fpga clean distclean help
+.PHONY: all sim cosim rvfi zcb trig debug priv axi rtos rtos-suite arch test bench coremark dhrystone fpga clean distclean help formal cocotb rand-cosim coverage
 
 all: sim
 
@@ -75,3 +75,17 @@ help:
 	@echo "  make zcb        - Run directed Zcb extension tests"
 	@echo "  make trig       - Run Sdtrig hardware trigger tests"
 	@echo "  make clean      - Remove build and simulation artifacts"
+
+formal:
+	chmod +x formal/run_formal.sh && ./formal/run_formal.sh
+
+cocotb:
+	mkdir -p sim
+	$(MAKE) -C dv/cocotb VLT_VERSION=5.049
+
+rand-cosim:
+	python3 dv/riscv_dv/gen_and_cosim.py --seeds 5
+
+coverage:
+	./tests/run_coverage.sh
+

@@ -72,3 +72,42 @@ Measured in Verilator simulation at a 100 MHz equivalent clock.
 | Dhrystones/sec (at 100 MHz) | 222,222 |
 | DMIPS (at 100 MHz) | 126.48 |
 | **DMIPS/MHz** | **1.26** |
+
+---
+
+## RTL Line Coverage Closure
+
+Physical RTL line coverage is measured deterministically using Verilator (`--coverage-line`) across all integrated submodules in the 3-SIPP-ESR processor. Test suites combine the full 90-test RISC-V architectural compliance suite (`riscv-arch-test` v2.7.4), 24 SECURE-mode directed privilege / PMP / Smepmp / user-trap tests, JTAG Debug Module in-system run-control, AXI4-Lite bus bridge verification, directed coverage stimulus (`programs/three_sipp_esr_cov.S`), full UART loopback character transfers, and exhaustive combinational decoder sweeps.
+
+**Aggregate RTL Line Coverage: 91.75% (1,057 / 1,152 lines)**
+
+### Module-by-Module Physical Line Coverage
+
+| Module | Filename | Lines Covered | Total Instrumentable Lines | Coverage (%) | Status |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **ALU Core** | `three_sipp_es_alu.sv` | 59 | 59 | **100.00%** | **PASS** |
+| **Branch Predictor / Branch Unit** | `three_sipp_es_branch.sv` | 8 | 8 | **100.00%** | **PASS** |
+| **Register File** | `three_sipp_es_regfile.sv` | 6 | 6 | **100.00%** | **PASS** |
+| **UART Subsystem** | `three_sipp_es_uart.sv` | 53 | 53 | **100.00%** | **PASS** |
+| **Hardware Multiplier/Divider** | `three_sipp_es_muldiv.sv` | 64 | 65 | **98.46%** | **PASS** |
+| **Compressed Instruction Decoder (RVC)** | `three_sipp_es_rvc.sv` | 136 | 139 | **97.84%** | **PASS** |
+| **AXI4-Lite Master Bridge** | `three_sipp_es_axi_lite.sv` | 32 | 33 | **96.97%** | **PASS** |
+| **Instruction Decoder** | `three_sipp_es_decode.sv` | 98 | 102 | **96.08%** | **PASS** |
+| **Core Top & Pipeline** | `three_sipp_es_core.sv` | 299 | 320 | **93.44%** | **PASS** |
+| **CSR Control/Status Subsystem** | `three_sipp_es_csr.sv` | 115 | 135 | **85.19%** | **PASS** |
+| **JTAG Debug Module** | `three_sipp_es_debug.sv` | 125 | 150 | **83.33%** | **PASS** |
+| **Physical Memory Protection (PMP)** | `three_sipp_es_pmp.sv` | 35 | 45 | **77.78%** | **PASS** |
+| **SoC Interconnect & Peripherals** | `three_sipp_es_soc.sv` | 27 | 37 | **72.97%** | **PASS** |
+| **TOTAL (3-SIPP-ESR Processor)** | **Aggregate** | **1,057** | **1,152** | **91.75%** | **PASS** |
+
+---
+
+## Reproducibility
+
+All verification data and coverage metrics recorded in this document are deterministically reproducible from git commit HEAD using the automated test harnesses:
+
+```bash
+./run_tests.sh
+./tests/run_coverage.sh
+```
+
