@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_three_sipp_es_debug.sv — self-checking JTAG / RISC-V Debug-Module testbench for
 // the 3-stage 3-SIPP-ESR core (pipelined drain-to-halt). Bit-bangs the JTAG TAP:
-//   1. IDCODE ("TAKS")   2. dmactive+haltreq → allhalted
+//   1. IDCODE ("SIP1")   2. dmactive+haltreq → allhalted
 //   3. GPR x1 (counter progressing)   4. CSR misa (0x40001107) + dpc
 //   5. GPR x31 wr/rd   6. SBA mem wr/rd   7. resume → counter advanced
 //   8. single-step: exactly one instruction retires, then re-halt
@@ -89,7 +89,7 @@ module tb_three_sipp_es_debug;
 
     jtag_reset;
     scan_dr(32, 64'd0, cap); idcode = cap[31:0];
-    check("idcode", idcode, 32'h5441_4B53);
+    check("idcode", idcode, 32'h5349_5031);
 
     scan_ir(5'h11);
     dmi_write(DMCONTROL, 32'h0000_0001);

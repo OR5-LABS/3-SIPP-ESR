@@ -24,7 +24,7 @@
 
 
 module three_sipp_es_debug #(
-  parameter logic [31:0] IDCODE = 32'h4B41_5641   // "KAVA", bit0=1 per JTAG
+  parameter logic [31:0] IDCODE = 32'h4D49_5355   // "MIST", bit0=1 per JTAG
 )(
   input  wire        clk,
   input  wire        rst,
