@@ -2,8 +2,7 @@
 
 3-SIPP-ESR has a **dynamic branch predictor** in the fetch stage. Because branch
 resolution otherwise costs a pipeline bubble on every taken branch, prediction
-is the single largest contributor to the core's throughput (and the main reason
-it reaches 2.92 CoreMark/MHz, measured with `coremark/run_coremark.sh`).
+is the single largest contributor to the core's throughput.
 
 ## Components
 
@@ -34,7 +33,7 @@ so architectural results are identical with or without the predictor.
 
 ## Verification
 
-The predictor is exercised by the smoke and CoreMark workloads and is covered by
+The predictor is exercised by the smoke workload and is covered by
 the golden-model co-simulation and the RVFI self-check — the committed
 instruction stream is identical to the golden model regardless of prediction
 outcomes. See [Verification](verification.md).
