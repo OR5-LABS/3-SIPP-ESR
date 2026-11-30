@@ -22,7 +22,7 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 
 ## RISC-V Architectural Compliance
 
-Run with `make arch` or `./build.sh arch`. Upstream test suite cloned on demand from [riscv-non-isa/riscv-arch-test](https://github.com/riscv-non-isa/riscv-arch-test).
+Results of the official `riscv-arch-test` suite.
 
 | Suite | Scope | Tests | Result |
 | :--- | :--- | :---: | :---: |
@@ -37,7 +37,7 @@ Run with `make arch` or `./build.sh arch`. Upstream test suite cloned on demand 
 
 ## RTOS Verification
 
-Run with `make rtos-suite` or `./build.sh rtos-suite`. Reproduction guide: [`rtos/README.md`](rtos/README.md).
+Details: [`rtos/README.md`](rtos/README.md).
 
 | Stage | What it checks | Result |
 | :--- | :--- | :---: |
@@ -72,3 +72,9 @@ Measured in Verilator simulation at a 100 MHz equivalent clock.
 | Dhrystones/sec (at 100 MHz) | 222,222 |
 | DMIPS (at 100 MHz) | 126.48 |
 | **DMIPS/MHz** | **1.26** |
+
+Compiler flags: CoreMark `-O2 -march=rv32im -mabi=ilp32`; Dhrystone `-O2 -march=rv32imc -mabi=ilp32`. No caches; cycle counts are from the UART console output.
+
+### Measured on FPGA
+
+No FPGA benchmark scores are recorded for this core; the figures above are simulation only.

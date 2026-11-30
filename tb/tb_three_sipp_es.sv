@@ -36,7 +36,7 @@ module tb_three_sipp_es;
 
   string imem_file, dram_file;
   integer trace_en;
-  integer max_cycles = 50000000;   // raised for CoreMark (one iteration ~0.3M cyc)
+  integer max_cycles = 50000000;
   integer i;
 
   initial begin

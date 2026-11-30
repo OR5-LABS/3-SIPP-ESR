@@ -41,8 +41,3 @@ resumes, and confirms the program continues with the debug-written value.
 `build.sh rtos` boots a real **FreeRTOS** image on the SoC and asserts a
 multi-task transcript (queue + semaphore + preemptive timer tick), with a
 negative control that disables the tick and confirms preemption is required.
-
-## Performance
-
-CoreMark (`coremark/run_coremark.sh`: `-O2 -march=rv32im`, 100 iterations) run
-on the RTL (no caches) measures **2.92 CoreMark/MHz**.
