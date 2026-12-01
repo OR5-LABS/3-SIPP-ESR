@@ -10,7 +10,7 @@
 //   0x0200_0000   : CLINT                    0x2000_0000 : tohost
 //   0x2000_1000   : LED register
 // ============================================================================
-`include "three_sipp_es_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 
 module three_sipp_es_fpga

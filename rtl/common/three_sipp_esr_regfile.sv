@@ -1,9 +1,9 @@
 // ============================================================================
-// three_sipp_es_regfile.sv — 32x32 register file. x0 hard-wired to zero.
+// three_sipp_esr_regfile.sv — 32x32 register file. x0 hard-wired to zero.
 // Two async read ports, one sync write port. Write-first transparency is
 // handled by forwarding in the core, not here.
 // ============================================================================
-`include "three_sipp_es_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 module three_sipp_es_regfile
   import three_sipp_es_pkg::*;

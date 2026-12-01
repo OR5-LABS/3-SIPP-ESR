@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_uart.sv -- 3-SIPP-ESR-owned 8-N-1 UART (console).
+// three_sipp_esr_uart.sv -- 3-SIPP-ESR-owned 8-N-1 UART (console).
 //
 // Owned by 3-SIPP-ESR. Word-addressed register map
 // (the SoC presents word-aligned CPU accesses):

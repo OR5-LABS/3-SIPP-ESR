@@ -94,7 +94,7 @@ def main():
             {
                 "feature": "MEIP (Machine External Interrupt)",
                 "status": "UNSUPPORTED",
-                "reason": "Core CSR logic supports MEIP, but irq_ext line is tied to 1'b0 in three_sipp_es_soc.sv (no platform PLIC instantiated)",
+                "reason": "Core CSR logic supports MEIP, but irq_ext line is tied to 1'b0 in three_sipp_esr_soc.sv (no platform PLIC instantiated)",
             }
         ],
         "stages": [],

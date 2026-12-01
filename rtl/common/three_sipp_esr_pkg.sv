@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_pkg.sv — Shared types, opcodes & CSR constants for 3-SIPP-ESR.
+// three_sipp_esr_pkg.sv — Shared types, opcodes & CSR constants for 3-SIPP-ESR.
 //
 // 3-SIPP-ESR is a compact, high-performance 3-stage in-order RV32IMAC core.
 // This package holds the datapath types used across the core and its leaf cells.

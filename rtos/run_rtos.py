@@ -28,7 +28,7 @@ import os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.dirname(HERE)                       # .../three_sipp_es
 C    = "rtl/common"                                # shared leaf cells (this repo)
-DBG  = "rtl/three_sipp_es_debug.sv"
+DBG  = "rtl/three_sipp_esr_debug.sv"
 SIM  = os.path.join(CORE, "sim", "tb_three_sipp_es_rtos")
 POS  = os.path.join(HERE, "build", "rtos.hex")
 NEG  = os.path.join(HERE, "build", "rtos_neg.hex")
@@ -41,11 +41,11 @@ def sh(cmd, **kw):
 
 def compile_tb():
     src = [
-        f"{C}/three_sipp_es_pkg.sv", f"{C}/three_sipp_es_alu.sv", f"{C}/three_sipp_es_regfile.sv",
-        f"{C}/three_sipp_es_muldiv.sv", f"{C}/three_sipp_es_csr.sv", f"{C}/three_sipp_es_rvc.sv",
-        f"{C}/three_sipp_es_immgen.sv", f"{C}/three_sipp_es_branch.sv", f"{C}/three_sipp_es_decode.sv",
-        f"{C}/three_sipp_es_pmp.sv",
-        DBG, "rtl/three_sipp_es_core.sv", "rtl/three_sipp_es_uart.sv", "rtl/three_sipp_es_soc.sv",
+        f"{C}/three_sipp_esr_pkg.sv", f"{C}/three_sipp_esr_alu.sv", f"{C}/three_sipp_esr_regfile.sv",
+        f"{C}/three_sipp_esr_muldiv.sv", f"{C}/three_sipp_esr_csr.sv", f"{C}/three_sipp_esr_rvc.sv",
+        f"{C}/three_sipp_esr_immgen.sv", f"{C}/three_sipp_esr_branch.sv", f"{C}/three_sipp_esr_decode.sv",
+        f"{C}/three_sipp_esr_pmp.sv",
+        DBG, "rtl/three_sipp_esr_core.sv", "rtl/three_sipp_esr_uart.sv", "rtl/three_sipp_esr_soc.sv",
         "tb/tb_three_sipp_es_rtos.sv",
     ]
     cmd = [VERILATOR, "--binary", "-j", "0", "-Wno-fatal", "-Wno-WIDTHEXPAND", "-Wno-WIDTHTRUNC", "--trace", "--timescale", "1ns/1ps", "--Mdir", "sim", "-o", "tb_three_sipp_es_rtos", "-I" + C, "-Irtl"] + src

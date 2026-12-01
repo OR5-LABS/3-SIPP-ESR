@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_core.sv — RV32IM, 3-stage in-order pipeline (F | X | W).
+// three_sipp_esr_core.sv — RV32IM, 3-stage in-order pipeline (F | X | W).
 //
 // 3-SIPP-ESR is a compact, high-performance embedded-class core: a short 3-stage
 // pipeline with full forwarding and a dynamic branch predictor, in the space of
@@ -16,7 +16,7 @@
 //
 // Reuses the verified family leaf cells (ALU/muldiv/CSR/regfile).
 // ============================================================================
-`include "three_sipp_es_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 module three_sipp_es_core
   import three_sipp_es_pkg::*;

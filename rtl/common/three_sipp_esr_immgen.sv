@@ -1,10 +1,10 @@
 // ============================================================================
-// three_sipp_es_immgen.sv — RISC-V immediate generator (shared leaf cell).
+// three_sipp_esr_immgen.sv — RISC-V immediate generator (shared leaf cell).
 // Extracts the five immediate formats from a 32-bit instruction. Purely
 // combinational; reused by every 3-SIPP-ESR core so the sign-extension logic lives
 // in exactly one place.
 // ============================================================================
-`include "three_sipp_es_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 module three_sipp_es_immgen
   import three_sipp_es_pkg::*;

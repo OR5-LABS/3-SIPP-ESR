@@ -154,11 +154,11 @@ Detailed results and reproduction guide: [`rtos/README.md`](rtos/README.md).
 ├── run_tests.sh                regression runner (checks against tests/expected.txt)
 ├── tests.md                    verification & test report
 ├── rtl/
-│   ├── three_sipp_es_core.sv   3-stage pipeline, predictor, forwarding
-│   ├── three_sipp_es_soc.sv    minimal SoC (IMEM, DRAM, CLINT, UART, tohost)
-│   ├── three_sipp_es_debug.sv  JTAG DTM + RISC-V Debug Module
-│   ├── three_sipp_es_axi_lite.sv  AXI4-Lite master bridge
-│   ├── three_sipp_es_uart.sv   UART peripheral
+│   ├── three_sipp_esr_core.sv   3-stage pipeline, predictor, forwarding
+│   ├── three_sipp_esr_soc.sv    minimal SoC (IMEM, DRAM, CLINT, UART, tohost)
+│   ├── three_sipp_esr_debug.sv  JTAG DTM + RISC-V Debug Module
+│   ├── three_sipp_esr_axi_lite.sv  AXI4-Lite master bridge
+│   ├── three_sipp_esr_uart.sv   UART peripheral
 │   └── common/                 shared datapath leaf cells (ALU, MulDiv, RegFile,
 │                               CSR, RVC, ImmGen, Branch, Decode, PMP)
 ├── tb/                         testbenches (smoke, RVFI, debug, priv, AXI, RTOS)
