@@ -12,7 +12,7 @@ machine-mode CSRs, and ECALL/EBREAK/illegal -> mtvec / MRET, matching the
 core's in-order commit behaviour (a trapping instruction commits with no
 register write, then execution redirects).
 
-Memory map mirrors three_sipp_es_soc.sv:
+Memory map mirrors three_sipp_esr_soc.sv:
     0x0000_0000.. IMEM   0x2000_0000 tohost(stop)   0x8000_0000.. DRAM
 """
 import sys

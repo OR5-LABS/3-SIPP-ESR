@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_axi_lite.sv — AXI4-Lite MASTER bridge for the 3-SIPP-ESR data port.
+// three_sipp_esr_axi_lite.sv — AXI4-Lite MASTER bridge for the 3-SIPP-ESR data port.
 //
 // E-class-grade cores ship a standard bus. This wrapper adapts 3-SIPP-ESR's simple
 // request/response memory interface (the same addr/wdata/byte-strobe shape as the
@@ -25,7 +25,7 @@
 //     and each channel's VALID drops the cycle after its handshake (per-channel
 //     done flags for the write path where AW and W complete independently).
 // ============================================================================
-`include "three_sipp_es_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 module three_sipp_es_axi_lite
   import three_sipp_es_pkg::*;

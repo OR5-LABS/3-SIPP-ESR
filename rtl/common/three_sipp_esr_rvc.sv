@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_rvc.sv — RV32C 16-bit → 32-bit instruction expander (combinational)
+// three_sipp_esr_rvc.sv — RV32C 16-bit → 32-bit instruction expander (combinational)
 // ============================================================================
 
 

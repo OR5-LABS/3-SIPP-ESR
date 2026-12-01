@@ -20,14 +20,14 @@ ACTION="${1:-sim}"
 
 R=rtl
 C=rtl/common
-DBG=rtl/three_sipp_es_debug.sv
+DBG=rtl/three_sipp_esr_debug.sv
 
 # Shared datapath leaf cells, in elaboration order.
 CELLS=( \
-  "$C/three_sipp_es_pkg.sv" "$C/three_sipp_es_alu.sv" "$C/three_sipp_es_regfile.sv" \
-  "$C/three_sipp_es_muldiv.sv" "$C/three_sipp_es_csr.sv" "$C/three_sipp_es_rvc.sv" \
-  "$C/three_sipp_es_immgen.sv" "$C/three_sipp_es_branch.sv" "$C/three_sipp_es_decode.sv" \
-  "$C/three_sipp_es_pmp.sv" )
+  "$C/three_sipp_esr_pkg.sv" "$C/three_sipp_esr_alu.sv" "$C/three_sipp_esr_regfile.sv" \
+  "$C/three_sipp_esr_muldiv.sv" "$C/three_sipp_esr_csr.sv" "$C/three_sipp_esr_rvc.sv" \
+  "$C/three_sipp_esr_immgen.sv" "$C/three_sipp_esr_branch.sv" "$C/three_sipp_esr_decode.sv" \
+  "$C/three_sipp_esr_pmp.sv" )
 
 # run_check PASS_REGEX CMD...
 # Runs a simulator and echoes its output. Fails (exit 1) if the simulator exits
@@ -64,7 +64,7 @@ if [[ "$ACTION" == "priv" ]]; then
   "$PY" programs/build_trig.py
   "$PY" programs/build_ntrap.py
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_priv -I"$C" -I"$R" \
-    "${CELLS[@]}" "$R/three_sipp_es_core.sv" tb/tb_three_sipp_es_priv.sv 2>/dev/null
+    "${CELLS[@]}" "$R/three_sipp_esr_core.sv" tb/tb_three_sipp_es_priv.sv 2>/dev/null
   fail=0
   for t in ustore_fault ustore_ok ecall_u ecall_m ifetch_fault ifetch_ok ucsr_u ucsr_m \
            uload_fault uload_ok mml_mexec mml_mexec_off mml_uload mml_uload_off mml_cfg mtvec_mode uamo_fault uamo_ok \
@@ -104,7 +104,7 @@ if [[ "$ACTION" == "debug" ]]; then
   echo "Building 3-SIPP-ESR debug (JTAG DM) sim..."
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_debug -I"$C" -I"$R" \
     "${CELLS[@]}" "$DBG" \
-    "$R/three_sipp_es_core.sv" "$R/three_sipp_es_uart.sv" "$R/three_sipp_es_soc.sv" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
     tb/tb_three_sipp_es_debug.sv
   run_check '^DEBUG: PASS' sim/tb_three_sipp_es_debug
   exit 0
@@ -115,7 +115,7 @@ if [[ "$ACTION" == "axi" ]]; then
   # The default three_sipp_es_soc + compliance path never instantiate it (unchanged).
   echo "Building 3-SIPP-ESR AXI4-Lite MASTER bridge sim..."
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_axi -I"$C" -I"$R" \
-    "$C/three_sipp_es_pkg.sv" "$R/three_sipp_es_axi_lite.sv" tb/tb_three_sipp_es_axi.sv
+    "$C/three_sipp_esr_pkg.sv" "$R/three_sipp_esr_axi_lite.sv" tb/tb_three_sipp_es_axi.sv
   run_check '^AXI: PASS' sim/tb_three_sipp_es_axi
   exit 0
 fi
@@ -124,7 +124,7 @@ if [[ "$ACTION" == "fpga" ]]; then
   echo "Building FPGA SoC sim (UART banner + LED blink)..."
   bash sw/build_fpga_hello.sh
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_fpga -DSIMULATION -I"$C" -I"$R" \
-    "${CELLS[@]}" "$R/three_sipp_es_core.sv" "$R/three_sipp_es_uart.sv" \
+    "${CELLS[@]}" "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" \
     fpga/three_sipp_es_fpga.sv fpga/tb_three_sipp_es_fpga.sv
   run_check '^FPGA: PASS' sim/tb_three_sipp_es_fpga
   exit 0
@@ -135,7 +135,7 @@ fi
 echo "Compiling..."
 "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es -I"$C" -I"$R" \
   "${CELLS[@]}" "$DBG" \
-  "$R/three_sipp_es_core.sv" "$R/three_sipp_es_uart.sv" "$R/three_sipp_es_soc.sv" \
+  "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
   tb/tb_three_sipp_es.sv
 echo "Running smoke..."
 run_check '^\[TB\] PASS' sim/tb_three_sipp_es +IMEM=programs/build/smoke.hex
@@ -178,7 +178,7 @@ if [[ "$ACTION" == "rvfi" ]]; then
   echo "Building RVFI (riscv-formal interface) self-check..."
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_rvfi -DRISCV_FORMAL -I"$C" -I"$R" \
     "${CELLS[@]}" "$DBG" \
-    "$R/three_sipp_es_core.sv" "$R/three_sipp_es_uart.sv" "$R/three_sipp_es_soc.sv" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
     tb/tb_three_sipp_es_rvfi.sv
   run_check '^RVFI: PASS' sim/tb_three_sipp_es_rvfi +IMEM=programs/build/smoke.hex
 fi

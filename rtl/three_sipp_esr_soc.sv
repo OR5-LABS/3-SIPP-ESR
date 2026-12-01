@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_soc.sv — Minimal SoC wrapper for simulation/bring-up.
+// three_sipp_esr_soc.sv — Minimal SoC wrapper for simulation/bring-up.
 //
 // Address map:
 //   0x0000_0000 .. : IMEM  (program, word array, combinational read; data-port
@@ -13,7 +13,7 @@
 // public `imem` array. Functional model: combinational memory; the FPGA
 // targets (see fpga/) wrap registered BRAM around the same core.
 // ============================================================================
-`include "three_sipp_es_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 // Build-time selection of the SECURE configuration (M/U privilege, PMP and
 // user-trap delegation): pass -DTHREE_SIPP_ES_SECURE, or override the SECURE parameter.
