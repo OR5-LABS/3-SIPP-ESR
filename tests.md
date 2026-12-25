@@ -52,29 +52,17 @@ Details: [`rtos/README.md`](rtos/README.md).
 
 ## Benchmark Results
 
-Measured in Verilator simulation at a 100 MHz equivalent clock.
+Measured on a Digilent Arty A7-100T at 20 MHz.
 
-### CoreMark
+| Benchmark | Per MHz | At 20 MHz |
+| :--- | :--- | :--- |
+| **CoreMark 1.0** (1100 iterations) | **2.913 CoreMark/MHz** | 58.3 CoreMark |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.659 DMIPS/MHz** | 33.2 DMIPS |
 
-| Metric | Value |
-| :--- | :--- |
-| Iterations run | 100 |
-| Cycles per iteration | 341,599 |
-| Iterations/sec (at 100 MHz) | 292 |
-| **CoreMark/MHz** | **2.92** |
+Toolchain: GCC 14.2.0.
 
-### Dhrystone 2.1
+- CoreMark: `-march=rv32imc_zicsr -mabi=ilp32 -O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
+- Dhrystone: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 
-| Metric | Value |
-| :--- | :--- |
-| Iterations run | 2,000,000 |
-| Cycles per iteration | 450 |
-| Dhrystones/sec (at 100 MHz) | 222,222 |
-| DMIPS (at 100 MHz) | 126.48 |
-| **DMIPS/MHz** | **1.26** |
 
-Compiler flags: CoreMark `-O2 -march=rv32im -mabi=ilp32`; Dhrystone `-O2 -march=rv32imc -mabi=ilp32`. No caches; cycle counts are from the UART console output.
-
-### Measured on FPGA
-
-No FPGA benchmark scores are recorded for this core; the figures above are simulation only.
+Code and data run from on-chip block RAM. To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).

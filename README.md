@@ -67,12 +67,20 @@ Synthesized and implemented with **AMD Vivado 2023.2** targeting the **AMD Xilin
 
 ## Benchmark Metrics
 
-Measured in cycle-accurate Verilator simulation at a 100 MHz equivalent clock (no caches).
+Measured on a Digilent Arty A7-100T at 20 MHz.
 
-| Benchmark | Simulation (Verilator @ 100 MHz eq.) |
-| :--- | :--- |
-| **CoreMark 1.0** (100 iter) | **2.92 CoreMark/MHz** |
-| **Dhrystone 2.1** (2,000,000 runs) | **1.26 DMIPS/MHz** |
+| Benchmark | Per MHz | At 20 MHz |
+| :--- | :--- | :--- |
+| **CoreMark 1.0** (1100 iterations) | **2.913 CoreMark/MHz** | 58.3 CoreMark |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.659 DMIPS/MHz** | 33.2 DMIPS |
+
+Toolchain: GCC 14.2.0.
+
+- CoreMark: `-march=rv32imc_zicsr -mabi=ilp32 -O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
+- Dhrystone: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
+
+
+Code and data run from on-chip block RAM. To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).
 
 Detailed results: **[tests.md](tests.md)**
 

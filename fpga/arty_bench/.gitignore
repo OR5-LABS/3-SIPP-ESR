@@ -1,0 +1,6 @@
+build/
+results/
+*.log
+*.jou
+.Xil/
+!prebuilt/*.mem
