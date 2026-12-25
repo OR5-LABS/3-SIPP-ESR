@@ -23,7 +23,7 @@ module three_sipp_es_muldiv
   output logic              done,
   output logic [XLEN-1:0]   result
 );
-  typedef enum logic [1:0] { S_IDLE, S_MUL, S_DIV, S_FIN } state_e;
+  typedef enum logic [2:0] { S_IDLE, S_MUL, S_NORM, S_DIV, S_FIN } state_e;
   state_e state;
 
   md_op_e          op_q;
@@ -63,6 +63,14 @@ module three_sipp_es_muldiv
   wire  [31:0]     rem_lo = rem_q[XLEN-1:0];
   wire  [XLEN:0]   rem_shifted = {rem_lo, dividend_mag[bit_idx]};
 
+  // Early exit: quotient bits above the dividend's top set bit are always 0,
+  // so division can start there (from registered values: no new input timing path).
+  logic [4:0] msb;
+  always_comb begin
+    msb = 5'd0;
+    for (int i = 1; i < 32; i++) if (dividend_mag[i]) msb = 5'(i);
+  end
+
   assign busy = (state != S_IDLE);
 
   always_ff @(posedge clk) begin
@@ -92,8 +100,7 @@ module three_sipp_es_muldiv
             rem_q        <= '0;
             neg_quot     <= (op==MD_DIV) && (a[31] ^ b[31]);
             neg_rem      <= (op==MD_REM) && a[31];
-            bit_idx      <= 5'd31;
-            state        <= S_DIV;
+            state        <= S_NORM;
           end
         end
         // ---------------------------------------------------------------
@@ -101,6 +108,11 @@ module three_sipp_es_muldiv
           result <= (op_q == MD_MUL) ? prod_lo : prod_hi;
           done   <= 1'b1;
           state  <= S_IDLE;
+        end
+        // ---------------------------------------------------------------
+        S_NORM: begin
+          bit_idx <= msb;
+          state   <= S_DIV;
         end
         // ---------------------------------------------------------------
         S_DIV: begin
