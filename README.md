@@ -54,33 +54,28 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 
 ## Resource Utilization
 
-> These figures are from the revision before the synchronous-memory pipeline and have not been re-measured. The standalone-core rows are larger than the full SoC row, so at least one of them was built from a different revision or configuration.
+Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz, timing met (WNS +0.227 ns, WHS +0.049 ns).
 
-Synthesized and implemented with **AMD Vivado 2023.2** targeting the **AMD Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
+| Configuration | LUTs | Registers | BRAM | DSP |
+| :--- | :---: | :---: | :---: | :---: |
+| **Core, default** (`SECURE=0`, `LOAD_STALL=1`) | 5,320 | 1,627 | 0 | 4 |
+| Whole benchmark design (core, 96 KB RAM, UART) | 5,380 | 1,762 | 24 | 4 |
 
-| Configuration | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) | Target Platform |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Core Only (Standalone OOC, M-mode)** | 7,418 | 2,092 | 12 | 0 | — |
-| **Core Only (Secure M+U mode)** | 8,647 | 2,993 | 12 | 0 | — |
-| **Full Evaluation SoC (Arty A7 Top)** | 6,646 | 2,147 | 12 | 8 | Digilent Arty A7 |
-
-*Full Evaluation SoC includes the core, CLINT timer, UART controller, GPIOs, and 32 KB dedicated true dual-port Block RAM.*
+The `SECURE` configuration has not been implemented on the FPGA in this revision. Report: [implementation_85MHz.txt](fpga/arty_bench/results/implementation_85MHz.txt).
 
 ---
 
 ## Benchmark Metrics
 
-Measured on a Digilent Arty A7-100T at 20 MHz, **on the revision before the synchronous-memory pipeline**. The current revision has not been measured on the board yet.
+Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `536f375`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 20 MHz |
-| :--- | :--- | :--- |
-| **CoreMark 1.0** (1100 iterations) | **2.913 CoreMark/MHz** | 58.3 CoreMark |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.659 DMIPS/MHz** | 33.2 DMIPS |
+| Benchmark | Per MHz | At 85 MHz | Previous revision, at 20 MHz |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 306.4 CoreMark | 2.913 (58.3) |
+| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 319.2 CoreMark | not measured |
+| **Dhrystone 2.1**, `rv32im` (500,000 runs, no inlining) | **1.704 DMIPS/MHz** | 144.8 DMIPS | 1.659 (33.2) |
 
-Toolchain: GCC 14.2.0. CoreMark was built with `-march=rv32imc_zicsr`, Dhrystone with `-march=rv32im_zicsr`; all flags are in tests.md.
-
-
-Code and data run from on-chip block RAM. To reproduce these figures use commit `b48ab6d`; [fpga/arty_bench/](fpga/arty_bench/) benchmarks the current revision.
+CoreMark ran 4,250 iterations (over 13 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). All compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
 
 Detailed results: **[tests.md](tests.md)**
 

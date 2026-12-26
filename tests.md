@@ -74,16 +74,19 @@ Details: [`rtos/README.md`](rtos/README.md).
 
 ## Benchmark Results
 
-Measured on a Digilent Arty A7-100T at 20 MHz, on the revision before the synchronous-memory pipeline. The current revision has not been measured on the board yet.
+Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `536f375`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 20 MHz |
-| :--- | :--- | :--- |
-| **CoreMark 1.0** (1100 iterations) | **2.913 CoreMark/MHz** | 58.3 CoreMark |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.659 DMIPS/MHz** | 33.2 DMIPS |
+| Benchmark | Per MHz | At 85 MHz | Previous revision, at 20 MHz |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 306.4 CoreMark | 2.913 (58.3) |
+| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 319.2 CoreMark | not measured |
+| **Dhrystone 2.1**, `rv32im` (500,000 runs, no inlining) | **1.704 DMIPS/MHz** | 144.8 DMIPS | 1.659 (33.2) |
+
+CoreMark ran 4,250 iterations (over 13 s) with the unmodified EEMBC sources.
 
 Toolchain: GCC 14.2.0. Compiler flags:
 
-- CoreMark: `-march=rv32imc_zicsr -mabi=ilp32 -O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
+- CoreMark (`rv32imc` row; the other row uses `-march=rv32im_zicsr`): `-march=rv32imc_zicsr -mabi=ilp32 -O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 - Dhrystone 2.1: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 
 
