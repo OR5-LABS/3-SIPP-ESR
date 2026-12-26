@@ -45,3 +45,5 @@ rtos/build/
 .DS_Store
 .vscode/
 .idea/
+# benchmark simulation sources (not build output)
+!fpga/arty_bench/sim/
