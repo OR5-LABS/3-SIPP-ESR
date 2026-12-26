@@ -75,10 +75,10 @@ module three_sipp_es_soc
   // This model registers the address phase (core_*) and then reads its arrays
   // combinationally, which is what a block RAM does internally.
   logic [XLEN-1:0] core_iaddr, core_daddr, core_dwdata;
-  logic            core_dre, core_dwe;
+  logic            core_dre, core_dwe, core_ien;
   logic [3:0]      core_dbe;
   always_ff @(posedge clk) begin
-    imem_addr  <= core_iaddr;
+    if (core_ien) imem_addr <= core_iaddr;
     dmem_addr  <= core_daddr;
     dmem_wdata <= core_dwdata;
     dmem_be    <= core_dbe;
@@ -117,7 +117,7 @@ module three_sipp_es_soc
 
   three_sipp_es_core #(.SECURE(SECURE)) u_core (
     .clk(clk), .rst(core_rst),
-    .imem_addr(core_iaddr), .imem_rdata(imem_rdata),
+    .imem_addr(core_iaddr), .imem_en(core_ien), .imem_rdata(imem_rdata),
     .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),
     .dmem_be(core_dbe), .dmem_wdata(core_dwdata), .dmem_rdata(dmem_rdata),
     .irq_timer(irq_timer_w), .irq_soft(irq_soft_w), .irq_ext(1'b0),

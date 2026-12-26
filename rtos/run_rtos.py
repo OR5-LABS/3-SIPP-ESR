@@ -44,7 +44,7 @@ def compile_tb():
         f"{C}/three_sipp_esr_pkg.sv", f"{C}/three_sipp_esr_alu.sv", f"{C}/three_sipp_esr_regfile.sv",
         f"{C}/three_sipp_esr_muldiv.sv", f"{C}/three_sipp_esr_csr.sv", f"{C}/three_sipp_esr_rvc.sv",
         f"{C}/three_sipp_esr_immgen.sv", f"{C}/three_sipp_esr_branch.sv", f"{C}/three_sipp_esr_decode.sv",
-        f"{C}/three_sipp_esr_pmp.sv",
+        f"{C}/three_sipp_esr_pmp.sv", f"{C}/three_sipp_esr_bitmanip.sv",
         DBG, "rtl/three_sipp_esr_core.sv", "rtl/three_sipp_esr_uart.sv", "rtl/three_sipp_esr_soc.sv",
         "tb/tb_three_sipp_es_rtos.sv",
     ]

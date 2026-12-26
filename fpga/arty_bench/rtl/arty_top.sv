@@ -4,6 +4,15 @@ module arty_top #(
   parameter int CLK_MHZ = 100,
   parameter bit SECURE  = 1'b0,
   parameter bit LOAD_STALL = 1'b1,
+  parameter bit ZB = 1'b1,
+  parameter bit DEBUG = 1'b1,
+  parameter bit TRIGGERS = 1'b1,
+  parameter bit HPM = 1'b1,
+  parameter bit FAST_DIV = 1'b1,
+  parameter int NPMP = 8,
+  parameter int BHT_BITS = 8,
+  parameter int BTB_BITS = 7,
+  parameter int GHR_BITS = 4,
   parameter     MEMFILE = "firmware.mem"
 )(
   input  wire       CLK100,
@@ -30,7 +39,7 @@ module arty_top #(
   always_ff @(posedge clk or posedge arst)
     if (arst) rst_sync <= '1; else rst_sync <= {rst_sync[2:0], 1'b0};
 
-  arty_soc #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .CLK_HZ(CLK_MHZ * 1_000_000), .MEMFILE(MEMFILE)) u_soc (
+  arty_soc #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .ZB(ZB), .DEBUG(DEBUG), .TRIGGERS(TRIGGERS), .HPM(HPM), .FAST_DIV(FAST_DIV), .NPMP(NPMP), .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS), .GHR_BITS(GHR_BITS), .CLK_HZ(CLK_MHZ * 1_000_000), .MEMFILE(MEMFILE)) u_soc (
     .clk, .rst(rst_sync[3]), .serial_tx(uart_rxd_out), .result, .done);
 
   assign led = {done && result != 0, done && result == 0, !done, locked};

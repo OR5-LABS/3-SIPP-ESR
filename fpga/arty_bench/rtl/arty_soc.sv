@@ -12,6 +12,15 @@ module arty_soc #(
   parameter int    DRAM_WORDS = 8192,
   parameter bit    SECURE     = 1'b0,
   parameter bit    LOAD_STALL = 1'b1,
+  parameter bit ZB = 1'b1,
+  parameter bit DEBUG = 1'b1,
+  parameter bit TRIGGERS = 1'b1,
+  parameter bit HPM = 1'b1,
+  parameter bit FAST_DIV = 1'b1,
+  parameter int NPMP = 8,
+  parameter int BHT_BITS = 8,
+  parameter int BTB_BITS = 7,
+  parameter int GHR_BITS = 4,
   parameter        MEMFILE    = "firmware.mem"
 )(
   input  wire         clk,
@@ -24,12 +33,12 @@ module arty_soc #(
 
   // address phase, straight from the core
   wire [31:0] imem_addr, dmem_addr, dmem_wdata;
-  wire        dmem_re, dmem_we;
+  wire        dmem_re, dmem_we, imem_en;
   wire [3:0]  dmem_be;
   logic [31:0] imem_rdata, dmem_rdata;
 
-  three_sipp_es_core #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL)) u_core (
-    .clk, .rst, .imem_addr, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
+  three_sipp_es_core #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .ZB(ZB), .DEBUG(DEBUG), .TRIGGERS(TRIGGERS), .HPM(HPM), .FAST_DIV(FAST_DIV), .NPMP(NPMP), .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS), .GHR_BITS(GHR_BITS)) u_core (
+    .clk, .rst, .imem_addr, .imem_en, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
     .dmem_wdata, .dmem_rdata, .irq_timer(1'b0), .irq_soft(1'b0), .irq_ext(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(), .retire_rd_we(), .retire_rd(), .retire_rd_val(),
     .dbg_haltreq(1'b0), .dbg_resumereq(1'b0), .dbg_halted(), .dbg_ar_valid(1'b0),
@@ -45,7 +54,7 @@ module arty_soc #(
   wire [DAW-1:0] didx = dmem_addr[DAW+1:2];
   wire dram_sel = dmem_addr[31];
 
-  always_ff @(posedge clk) imem_rdata <= imem[imem_addr[IAW+1:2]];
+  always_ff @(posedge clk) if (imem_en) imem_rdata <= imem[imem_addr[IAW+1:2]];
   always_ff @(posedge clk) imem_q     <= imem[dmem_addr[IAW+1:2]];
   always_ff @(posedge clk) begin
     for (int i = 0; i < 4; i++)

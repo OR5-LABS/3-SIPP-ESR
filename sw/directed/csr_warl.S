@@ -7,7 +7,7 @@ _start:
     csrw mstatus, t0
     csrr t1, mstatus
     csrw mstatus, x0
-    li   t2, 0x00021888             # MPRV, MPP, MPIE, MIE
+    li   t2, 0x00221888             # TW, MPRV, MPP, MPIE, MIE
     li   a0, 2
     bne  t1, t2, 1f
     csrw mie, t0

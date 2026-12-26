@@ -197,7 +197,7 @@ module three_sipp_es_rvc (
           case (funct3)
             3'b000: begin
               shamt6 = {instr16[12], instr16[6:2]};
-              if (shamt6[5] || (shamt6 == 6'h0)) begin
+              if (shamt6[5]) begin       // RV32: reserved. A zero shift or rd=x0 is a HINT (no-op)
                 instr32 = 32'h0; decomp_illegal = 1'b1;
               end else instr32 = {7'b000_0000, shamt6[4:0], rd_full, 3'b001, rd_full, 7'b001_0011};
             end

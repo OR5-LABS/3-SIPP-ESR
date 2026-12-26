@@ -10,7 +10,9 @@
 
 module three_sipp_es_decode
   import three_sipp_es_pkg::*;
-(
+#(
+  parameter bit ZB = 1'b1      // bit-manipulation and Zicond instructions
+)(
   input  logic [31:0]     instr,
   input  logic [XLEN-1:0] imm_i,
   input  logic [XLEN-1:0] imm_s,
@@ -177,5 +179,7 @@ module three_sipp_es_decode
       OP_FENCE: ; // nop
       default: illegal=1;
     endcase
+    // ZB=0: no Zba/Zbb/Zbc/Zbs/Zicond
+    if (!ZB && (alu_op > ALU_PASS_B)) begin illegal=1; alu_op=ALU_ADD; end
   end
 endmodule

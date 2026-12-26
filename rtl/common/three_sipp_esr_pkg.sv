@@ -64,6 +64,13 @@ package three_sipp_es_pkg;
     WB_ALU, WB_MEM, WB_PC4, WB_CSR, WB_MD
   } wb_sel_e;
 
+  // Operations evaluated in W by three_sipp_esr_bitmanip.sv (result usable like a load's)
+  function automatic logic alu_is_late(input alu_op_e op);
+    alu_is_late = (op == ALU_CLZ)   || (op == ALU_CTZ)    || (op == ALU_CPOP)   ||
+                  (op == ALU_MIN)   || (op == ALU_MINU)   || (op == ALU_MAX)    || (op == ALU_MAXU) ||
+                  (op == ALU_CLMUL) || (op == ALU_CLMULH) || (op == ALU_CLMULR);
+  endfunction
+
   // ---- Trap causes (mcause, interrupt bit = 0) ----------------------------
   localparam logic [3:0] CAUSE_ILLEGAL    = 4'd2;
   localparam logic [3:0] CAUSE_BREAKPOINT = 4'd3;

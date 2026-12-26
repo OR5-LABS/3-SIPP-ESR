@@ -17,13 +17,15 @@ module three_sipp_es_csr
       (32'b01 << 30) | (1 << 8) /*I*/ | (1 << 12) /*M*/,
   // Security options (default OFF -> M-mode-only cores are byte-identical):
   parameter bit U_MODE      = 1'b0,   // add User privilege mode + misa[U]
-  parameter int PMP_REGIONS = 0       // number of PMP regions (0 = no PMP)
+  parameter int PMP_REGIONS = 0,      // number of PMP regions (0 = no PMP)
+  parameter bit HPM         = 1'b1    // mhpmcounter3..6 (0: they read 0)
 )(
   input  logic              clk,
   input  logic              rst,
 
   // CSR instruction read/write (EX stage)
-  input  logic [11:0]       csr_addr,
+  input  logic [11:0]       csr_addr,   // read address
+  input  logic [11:0]       csr_waddr,  // write address
   output logic [XLEN-1:0]   csr_rdata,
   input  logic              csr_we,
   input  logic [XLEN-1:0]   csr_wdata,
@@ -63,6 +65,7 @@ module three_sipp_es_csr
   input  logic              irq_soft,   // MSIP
   input  logic              irq_ext,    // MEIP
 
+  output logic              tw_o,       // mstatus.TW: WFI below M-mode is illegal
   output logic [XLEN-1:0]   mtvec_o,
   output logic [XLEN-1:0]   mepc_o,
   output logic              irq_req,    // an enabled interrupt is pending+taken
@@ -98,6 +101,7 @@ module three_sipp_es_csr
 
   assign mtvec_o = mtvec;
   assign mepc_o  = mepc;
+  assign tw_o    = mstatus[21];
 
   // misa advertises U when User mode is configured (letter 'U' -> bit 20)
   wire [31:0] misa_eff = MISA_VAL | (U_MODE ? (32'd1 << 20) : 32'd0);
@@ -118,13 +122,15 @@ module three_sipp_es_csr
     any_locked = 1'b0;
     for (int k = 0; k < PMP_REGIONS; k++) any_locked |= pmpcfg_r[k*8 + 7];
   end
-  wire [7:0] cfg_above = (csr_addr[3:0] == 4'd15) ? 8'd0 : pmpcfg_r[(csr_addr[3:0] + 4'd1)*8 +: 8];
+  wire [7:0] cfg_above = (csr_waddr[3:0] == 4'd15) ? 8'd0 : pmpcfg_r[(csr_waddr[3:0] + 4'd1)*8 +: 8];
   wire       tor_above_locked = cfg_above[7] && (cfg_above[4:3] == 2'b01);
   assign pmpcfg_o  = pmpcfg_r;
   assign pmpaddr_o = pmpaddr_r;
 
   wire is_pmpaddr = (csr_addr[11:4] == 8'h3B);                 // 0x3B0..0x3BF
   wire is_pmpcfg  = (csr_addr[11:2] == 10'h0E8);               // 0x3A0..0x3A3
+  wire w_pmpaddr  = (csr_waddr[11:4] == 8'h3B);
+  wire w_pmpcfg   = (csr_waddr[11:2] == 10'h0E8);
 
   // misa is supplied by the MISA_VAL parameter (per-core true ISA advertisement).
 
@@ -248,34 +254,34 @@ module three_sipp_es_csr
           if (mstatus[12:11] != 2'b11) mstatus[17] <= 1'b0;  // MRET to <M clears MPRV
         end else mstatus[12:11] <= 2'b11;
       end else if (csr_we) begin
-        if (PMP_REGIONS > 0 && is_pmpaddr) begin
+        if (PMP_REGIONS > 0 && w_pmpaddr) begin
           // a locked entry is immutable unless mseccfg.RLB (ePMP)
           // unimplemented entries read 0 (software counts regions this way);
           // a locked TOR entry also locks the address below it (its lower bound)
-          if ((int'(csr_addr[3:0]) < PMP_REGIONS) &&
-              ((!pmpcfg_r[csr_addr[3:0]*8 + 7] && !tor_above_locked) || rlb))
-            pmpaddr_r[csr_addr[3:0]*32 +: 32] <= csr_wdata;
+          if ((int'(csr_waddr[3:0]) < PMP_REGIONS) &&
+              ((!pmpcfg_r[csr_waddr[3:0]*8 + 7] && !tor_above_locked) || rlb))
+            pmpaddr_r[csr_waddr[3:0]*32 +: 32] <= csr_wdata;
         end
-        else if (PMP_REGIONS > 0 && is_pmpcfg) begin
+        else if (PMP_REGIONS > 0 && w_pmpcfg) begin
           for (jb = 0; jb < 4; jb = jb + 1)
-            if ((int'(csr_addr[1:0])*4 + jb < PMP_REGIONS) &&
-                (!pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
+            if ((int'(csr_waddr[1:0])*4 + jb < PMP_REGIONS) &&
+                (!pmpcfg_r[(csr_waddr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
                 !(mseccfg[0] && !rlb && mml_blocked(csr_wdata[jb*8 +: 8])))
               // bits 6:5 are reserved; R=0,W=1 is reserved unless MML gives it a meaning
-              pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 +: 8] <=
+              pmpcfg_r[(csr_waddr[1:0]*4 + jb)*8 +: 8] <=
                 {csr_wdata[jb*8+7], 2'b00, csr_wdata[jb*8+2 +: 3],
                  csr_wdata[jb*8+1] & (csr_wdata[jb*8] | mseccfg[0]), csr_wdata[jb*8]};
         end
-        else if (PMP_REGIONS > 0 && csr_addr == 12'h747) begin    // mseccfg
+        else if (PMP_REGIONS > 0 && csr_waddr == 12'h747) begin    // mseccfg
           mseccfg[0] <= mseccfg[0] | csr_wdata[0];   // MML  sticky
           mseccfg[1] <= mseccfg[1] | csr_wdata[1];   // MMWP sticky
           if (rlb || !any_locked)                     // RLB (Smepmp lock rule)
             mseccfg[2] <= csr_wdata[2];
         end
-        else unique case (csr_addr)
+        else unique case (csr_waddr)
           CSR_MSTATUS  : begin
             // Implemented fields only (no S-mode, no FP): the others read 0.
-            mstatus <= csr_wdata & (U_MODE ? 32'h0002_1888 : 32'h0000_1888);
+            mstatus <= csr_wdata & (U_MODE ? 32'h0022_1888 : 32'h0000_1888);
             // MPP WARL: an unimplemented mode (S=01, reserved=10) keeps the old value
             if (csr_wdata[12:11] == 2'b01 || csr_wdata[12:11] == 2'b10)
               mstatus[12:11] <= mstatus[12:11];
@@ -311,5 +317,6 @@ module three_sipp_es_csr
         endcase
       end
     end
+    if (!HPM) for (jb = 3; jb <= 6; jb = jb + 1) begin mhpmcounter[jb] <= '0; mhpmevent[jb] <= 6'd0; end
   end
 endmodule

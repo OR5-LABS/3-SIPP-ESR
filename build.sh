@@ -27,7 +27,7 @@ CELLS=( \
   "$C/three_sipp_esr_pkg.sv" "$C/three_sipp_esr_alu.sv" "$C/three_sipp_esr_regfile.sv" \
   "$C/three_sipp_esr_muldiv.sv" "$C/three_sipp_esr_csr.sv" "$C/three_sipp_esr_rvc.sv" \
   "$C/three_sipp_esr_immgen.sv" "$C/three_sipp_esr_branch.sv" "$C/three_sipp_esr_decode.sv" \
-  "$C/three_sipp_esr_pmp.sv" )
+  "$C/three_sipp_esr_pmp.sv" "$C/three_sipp_esr_bitmanip.sv" )
 
 # run_check PASS_REGEX CMD...
 # Runs a simulator and echoes its output. Fails (exit 1) if the simulator exits

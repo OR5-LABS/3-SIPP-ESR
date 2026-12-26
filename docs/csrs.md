@@ -9,7 +9,7 @@ and identification, plus the user-trap (`N` draft) and protection CSRs in the
 | CSR | Purpose |
 |-----|---------|
 | `misa` | ISA identification (RV32 + I/M/A/C + B; U when `SECURE`; N is not set) |
-| `mstatus` | global interrupt-enable, previous privilege (`MPP`), `MPRV` |
+| `mstatus` | global interrupt-enable, previous privilege (`MPP`), `MPRV`, `TW` (the last two with `SECURE`) |
 | `mtvec` | machine trap-vector base (direct mode only; the mode bits read 0) |
 | `mepc` | machine exception PC |
 | `mcause` | machine trap cause |

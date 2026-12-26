@@ -39,6 +39,7 @@ module three_sipp_es_fpga
   initial if (MEMFILE != "") $readmemh(MEMFILE, mem);
 
   wire [31:0] imem_addr;
+  wire        imem_en;
   reg  [31:0] imem_rdata;
   wire [31:0] core_daddr, core_dwdata;      // address phase, straight from the core
   wire        core_dre, core_dwe;
@@ -55,7 +56,7 @@ module three_sipp_es_fpga
 
   three_sipp_es_core u_core (
     .clk(clk), .rst(rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
+    .imem_addr(imem_addr), .imem_en(imem_en), .imem_rdata(imem_rdata),
     .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),
     .dmem_be(core_dbe), .dmem_wdata(core_dwdata), .dmem_rdata(dmem_rdata),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(1'b0),
@@ -68,7 +69,7 @@ module three_sipp_es_fpga
 
   // Port A: Instruction read (BRAM)
   always_ff @(posedge clk) begin
-    imem_rdata <= mem[imem_addr[AW+1:2]];
+    if (imem_en) imem_rdata <= mem[imem_addr[AW+1:2]];
   end
 
   always_ff @(posedge clk) begin

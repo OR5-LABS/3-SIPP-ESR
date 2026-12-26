@@ -14,7 +14,7 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 | `build.sh zcb` | All Zcb compressed instructions; negative control (corrupted expected value) fails with exit code 2 | **PASS** |
 | `build.sh trig` | `Sdtrig` execute-match and store-match triggers: 4 tests covering hit and miss cases | **PASS** |
 | `build.sh trigger` | Triggers that enter Debug Mode, armed over JTAG: PC breakpoint, store watchpoint, two near-miss negative controls | **PASS** |
-| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **20/20 PASS** |
+| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **22/22 PASS** |
 | `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step; 60 halts at varying points of a divide loop lose no instruction | **PASS** |
 | `build.sh priv` | 24 SECURE-mode directed tests: U-mode traps, PMP load/store/AMO/fetch faults, Smepmp MML, trigger breakpoints/watchpoints, user-trap delegation, `mtvec` base mode | **24/24 PASS** |
 | `build.sh axi` | AXI4-Lite master bridge against a slave BFM, including SLVERR fault injection | **PASS** |
@@ -46,6 +46,8 @@ Unless noted, each of these fails on an earlier revision of the core.
 | `soc_mstatus_mpp` | without User mode `mstatus.MPP` always reads Machine |
 | `soc_irq_priority` | a pending software interrupt is taken before a timer interrupt |
 | `socs_irq_umode` | machine interrupts are taken in User mode even if `mstatus.MIE` is 0 |
+| `hint` | compressed HINT encodings (such as `c.slli` with a zero shift) are no-ops |
+| `wfi_tw` | `WFI` in User mode traps when `mstatus.TW` is set, and only then |
 | `zicntr` | `cycle` and `instret` can be read in Machine mode and are illegal in User mode |
 | `mcycle_write` | `mcycle` and `mcycleh` are writable (this one passed before, too) |
 
