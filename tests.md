@@ -99,4 +99,4 @@ Toolchain: GCC 14.2.0. Compiler flags:
 - Dhrystone 2.1: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 
 
-To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). The privileged-architecture fixes made after `536f375` do not change the simulated scores (3.604 CoreMark/MHz for rv32imc, 1.649 DMIPS/MHz); the timing has not been re-run with them.
+To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). The privileged-architecture fixes made after `536f375` do not change the simulated scores (3.604 CoreMark/MHz for rv32imc, 1.704 DMIPS/MHz); the timing has not been re-run with them.
