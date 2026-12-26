@@ -1,26 +1,27 @@
 # Bus Integration
 
 3-SIPP-ESR presents a simple native memory interface out of the core, and ships an
-**AXI4-Lite** bridge for dropping the core into a standard SoC fabric.
+standalone **AXI4-Lite** master bridge.
 
 ## Native interface
 
-The core drives a lightweight valid/ready instruction-fetch port and a
-load/store port with byte strobes. The reference SoC (`three_sipp_esr_soc.sv`) wires
-these directly to on-chip memories and peripherals — the smallest, lowest-latency
-option.
+The core has an instruction port and a load/store port with byte strobes. Both
+are synchronous-read: the address is valid in one cycle, the data must be
+returned in the next. **There is no ready or wait signal**, so everything on
+these ports must answer in exactly one cycle. The reference SoC
+(`three_sipp_esr_soc.sv`) wires them to on-chip memories and peripherals.
 
 ## AXI4-Lite bridge
 
-`rtl/three_sipp_esr_axi_lite.sv` is an **AXI4-Lite master** that adapts the core's
-load/store interface to the five AXI channels (AW / W / B / AR / R) with
+`rtl/three_sipp_esr_axi_lite.sv` is an **AXI4-Lite master** that adapts a
+valid/ready request interface to the five AXI channels (AW / W / B / AR / R) with
 `VALID`/`READY` handshakes and byte strobes (`WSTRB`). It carries one
 outstanding transaction and propagates the AXI response (`OKAY` / `SLVERR`) back
 to the core.
 
-The bridge is an **optional** standalone block: the default SoC and the
-compliance path never instantiate it, so enabling AXI never changes the core's
-behaviour.
+> **Limitation:** the bridge is not connected to the core and cannot be connected
+> directly: an AXI transfer takes a variable number of cycles, and the core has no
+> input to make it wait. It is verified on its own against a bus model.
 
 ### Verification
 
@@ -38,5 +39,3 @@ Expected output:
 AXI: PASS
 ```
 
-Use the AXI bridge to attach 3-SIPP-ESR to an AXI interconnect, or keep the native
-interface for a tightly-coupled memory subsystem.

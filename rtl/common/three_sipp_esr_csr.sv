@@ -118,6 +118,8 @@ module three_sipp_es_csr
     any_locked = 1'b0;
     for (int k = 0; k < PMP_REGIONS; k++) any_locked |= pmpcfg_r[k*8 + 7];
   end
+  wire [7:0] cfg_above = (csr_addr[3:0] == 4'd15) ? 8'd0 : pmpcfg_r[(csr_addr[3:0] + 4'd1)*8 +: 8];
+  wire       tor_above_locked = cfg_above[7] && (cfg_above[4:3] == 2'b01);
   assign pmpcfg_o  = pmpcfg_r;
   assign pmpaddr_o = pmpaddr_r;
 
@@ -246,12 +248,16 @@ module three_sipp_es_csr
       end else if (csr_we) begin
         if (PMP_REGIONS > 0 && is_pmpaddr) begin
           // a locked entry is immutable unless mseccfg.RLB (ePMP)
-          if (!pmpcfg_r[csr_addr[3:0]*8 + 7] || rlb)
+          // unimplemented entries read 0 (software counts regions this way);
+          // a locked TOR entry also locks the address below it (its lower bound)
+          if ((int'(csr_addr[3:0]) < PMP_REGIONS) &&
+              ((!pmpcfg_r[csr_addr[3:0]*8 + 7] && !tor_above_locked) || rlb))
             pmpaddr_r[csr_addr[3:0]*32 +: 32] <= csr_wdata;
         end
         else if (PMP_REGIONS > 0 && is_pmpcfg) begin
           for (jb = 0; jb < 4; jb = jb + 1)
-            if ((!pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
+            if ((int'(csr_addr[1:0])*4 + jb < PMP_REGIONS) &&
+                (!pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
                 !(mseccfg[0] && !rlb && mml_blocked(csr_wdata[jb*8 +: 8])))
               pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 +: 8] <= csr_wdata[jb*8 +: 8];
         end
@@ -273,7 +279,7 @@ module three_sipp_es_csr
           // only direct mode is implemented: mtvec.MODE (bits 1:0) reads as 0
           CSR_MTVEC    : mtvec    <= {csr_wdata[XLEN-1:2], 2'b00};
           CSR_MSCRATCH : mscratch <= csr_wdata;
-          CSR_MEPC     : mepc     <= csr_wdata;
+          CSR_MEPC     : mepc     <= {csr_wdata[31:1], 1'b0};   // IALIGN=16: bit 0 is always 0
           CSR_MCAUSE   : mcause   <= csr_wdata;
           CSR_MTVAL    : mtval    <= csr_wdata;
           // machine counters are writable; a write replaces this cycle's

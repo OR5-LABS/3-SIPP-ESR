@@ -8,7 +8,6 @@ is recorded in `mepc` (or `uepc` for a delegated user trap).
 
 | Cause | Condition |
 |-------|-----------|
-| 0 | instruction address misaligned |
 | 1 | instruction access / PMP fault |
 | 2 | illegal instruction |
 | 3 | breakpoint (`EBREAK`, or a hardware trigger) |
@@ -25,6 +24,9 @@ and `mie`:
 - **Machine timer** (`MTIP`) — driven by the CLINT `mtime` / `mtimecmp`.
 - **Machine software** (`MSIP`) — the CLINT software-interrupt register.
 - **Machine external** (`MEIP`) — from a platform interrupt source.
+
+An interrupt is taken on the next instruction that completes, except CSR accesses,
+`mret`/`uret` and `fence.i`. A divide or multi-beat access in progress finishes first.
 
 On an accepted trap the core saves the PC to `mepc`, records the cause in
 `mcause` (and the faulting value in `mtval`), updates `mstatus`, and vectors to

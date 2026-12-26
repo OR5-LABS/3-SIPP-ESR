@@ -12,7 +12,7 @@ module tb_three_sipp_es_fpga;
 
   three_sipp_es_fpga #(.CLK_HZ(50_000_000), .UART_BAUD(12_500_000),
                   .MEM_WORDS(4096), .MEMFILE("sw/firmware.mem")) dut (
-    .clk(clk), .clk_bram(~clk), .rst(rst),
+    .clk(clk), .rst(rst),
     .leds(leds), .serial_tx(serial_tx), .serial_rx(1'b1),
     .tohost(tohost), .tohost_we(tohost_we)
   );

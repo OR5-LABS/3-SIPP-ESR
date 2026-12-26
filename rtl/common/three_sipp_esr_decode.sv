@@ -169,6 +169,7 @@ module three_sipp_es_decode
         if (funct3==3'b000) begin
           unique case (sys_imm12)
             12'h000:is_ecall=1; 12'h001:is_ebreak=1; 12'h302:is_mret=1;
+            12'h105: ;                       // WFI: legal, completes at once (hint)
             default:illegal=1;
           endcase
         end else begin is_csr=1; reg_we=1; wb_sel=WB_CSR; end

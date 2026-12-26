@@ -2,7 +2,7 @@
 
 3-SIPP-ESR is a **3-stage, in-order, single-issue** pipeline. One instruction is
 fetched, executed, and retired per cycle in the common case; variable-latency
-operations (multiply, divide, misaligned access, atomics) extend transparently
+operations (divide, misaligned access, atomics) extend transparently
 through a small set of stall conditions.
 
 
@@ -11,37 +11,44 @@ through a small set of stall conditions.
 ![3-SIPP-ESR Block Diagram](architecture.svg)
 
 
-- **IF — instruction fetch + predict.** Fetches the next instruction (32-bit
-  or a 16-bit compressed form expanded by the RVC decoder) and consults the
-  branch predictor for the next PC. On a predicted-taken branch the front end
-  redirects immediately.
-- **EX — decode, operand fetch, execute.** Decodes the instruction, reads the
-  register file, resolves operands through the forwarding network, and performs
-  the ALU / bit-manipulation / branch operation. Multiply/divide is issued to
-  the M-unit here; atomics and misaligned accesses drive the memory sequencer.
-- **MEM/WB — memory, CSR, writeback.** Performs the data-memory access,
-  handles CSR reads/writes, resolves traps precisely, and writes the result
-  back to the register file.
+- **F — fetch + predict.** The word requested in the previous cycle arrives, is
+  aligned and (if compressed) expanded. The next fetch address is formed from
+  registers (PC, BTB, direction counters, return stack) plus two "is it
+  compressed" checks, so a predicted-taken branch costs no bubble.
+- **X — decode, operand fetch, execute.** Decodes, reads the register file,
+  forwards, and executes ALU / bit-manipulation / branch / CSR operations.
+  Traps and interrupts are decided here. The load/store address, store data and
+  write enables are driven in this stage.
+- **W — memory data, writeback.** Load data arrives and is aligned, the partial
+  products of a multiply are summed, and the result is written to the register
+  file. The second beat of a misaligned access and the write of an atomic are
+  issued from here.
+
+## Memory interface
+
+Both ports are **synchronous-read**: an address presented in one cycle returns
+data in the next, as block RAM and SRAM macros do. There are no wait states and
+no ready/valid handshake.
 
 ## Hazard handling
 
-3-SIPP-ESR has no scoreboard — correctness comes from a compact set of
-mechanisms:
-
-- **Forwarding network:** results are bypassed from later stages back to EX so
-  back-to-back dependent instructions do not stall. Because load data produced
-  in the memory stage is available to a dependent instruction in EX on the same
-  cycle, the forwarding network covers load-use hazards too — there is **no
-  load-use stall**.
-- **Multi-cycle freeze:** multiply/divide, the two-beat misaligned access, and
-  the atomic read-modify-write hold the pipeline until they complete.
-- **Redirect / flush:** a branch misprediction (or a trap) flushes the wrongly
-  fetched instructions and redirects the front end.
+- **Forwarding:** ALU, CSR and link results are bypassed from W to X, so
+  dependent instructions run back to back.
+- **Use stall:** a load, atomic or multiply whose result is used by the very next
+  instruction stalls X for one cycle (`LOAD_STALL=1`, the default). With
+  `LOAD_STALL=0` the value is forwarded in the same cycle instead, at the price
+  of a memory-to-ALU path within one clock.
+- **Multi-cycle operations:** divides (4 to 35 cycles), the second beat of a
+  misaligned access (1 cycle) and atomic read-modify-writes (2 cycles) hold the
+  pipeline. In `SECURE` builds an access or instruction that spans two words
+  takes one more cycle for its second PMP lookup.
+- **Redirect:** mispredictions, traps, `mret` and `fence.i` are applied from a
+  register and cost two bubbles.
 
 ## Datapath leaf cells
 
 The reusable datapath blocks live in [`rtl/common/`](https://github.com/OR5-LABS/3-SIPP-ESR/tree/main/rtl/common):
-the ALU (with the `B` bit-manipulation ops), the multiply/divide unit, the
+the ALU (with the `B` bit-manipulation ops), the divide unit, the
 register file, the CSR file, the immediate generator, the branch comparator,
 the instruction decoder, the RVC (compressed) expander, and the PMP checker.
 The core, SoC, UART, AXI4-Lite bridge, and Debug Module live in `rtl/`.

@@ -13,7 +13,7 @@
 
 </div>
 
-A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in-order pipeline with zero load-use penalty, a 256-entry gshare branch predictor with 64-entry BTB, hardware misaligned memory support, Smepmp security, dual hardware watchpoint triggers (`Sdtrig`), and a verified FreeRTOS port, it targets hardened real-time embedded systems and high-throughput IoT edge platforms.
+A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in-order pipeline with a synchronous-read (block RAM) memory interface, a 256-entry gshare branch predictor with 128-entry BTB, hardware misaligned memory support, Smepmp security, dual hardware watchpoint triggers (`Sdtrig`), and a verified FreeRTOS port, it targets hardened real-time embedded systems and high-throughput IoT edge platforms.
 
 ![diagram](diagram.svg)
 
@@ -24,14 +24,14 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 | | |
 | :--- | :--- |
 | **ISA** | `RV32IMACB_Zicsr_Zcb_Zbc_Zifencei` |
-| **Pipeline** | 3-stage in-order (`Fetch` → `Execute` → `Memory-Writeback`) |
-| **Branch Prediction** | 256-entry gshare + 64-entry BTB + Return Address Stack (RAS) |
-| **Forwarding & Hazards**| Direct WB→EX forwarding with zero load-use stalls |
+| **Pipeline** | 3-stage in-order (`Fetch` → `Decode-Execute` → `Memory-Writeback`) |
+| **Branch Prediction** | 256-entry gshare + 128-entry BTB + Return Address Stack (RAS) |
+| **Forwarding & Hazards**| WB→EX forwarding of ALU results; a load, atomic or multiply used by the very next instruction costs one stall cycle |
 | **Security & Privilege**| Machine (M) and User (U) privilege modes, 8-region PMP with Smepmp |
 | **Hardware Triggers** | Dual hardware breakpoint/watchpoint triggers (`Sdtrig`, `mcontrol6`) |
-| **Bus Interfaces** | Native memory port + AXI4-Lite master bridge |
+| **Bus Interfaces** | Native synchronous memory ports (no wait states); standalone AXI4-Lite master bridge, not connected to the core |
 | **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM) |
-| **RTOS Support** | Validated FreeRTOS port with 63-cycle deterministic interrupt latency |
+| **RTOS Support** | FreeRTOS port, tested in simulation |
 | **Target FPGA** | AMD Xilinx Artix-7 100T (Digilent Arty A7) |
 
 
@@ -39,19 +39,22 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 
 ## Features
 
-- **Zero Load-Use Penalty:** Results are forwarded directly from writeback to execute, eliminating load-use stalls. Multiplies, divides, and hardware-resolved misaligned accesses are the only pipeline stalls.
+- **Synchronous Memory Interface:** The address is presented one clock before the data, so instruction and data memories are ordinary rising-edge block RAM (or SRAM macros) with no wait states and no half-cycle paths.
+- **Few Stalls:** A load, atomic or multiply costs one extra cycle only when the next instruction uses its result. Divides take 4 to 35 cycles, misaligned accesses one extra beat, atomic read-modify-writes two.
 - **Comprehensive Standard Extensions:** Complete support for `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (Bitmanip `Zba`/`Zbb`/`Zbs`/`Zbc`), `Zcb`, and `Zifencei`.
 - **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` configuration adds Machine + User privilege rings, an 8-region PMP unit with Smepmp rules, and user-level trap delegation.
 - **Hardware Breakpoint / Watchpoint Triggers:** Dual `Sdtrig` (`mcontrol6`) triggers: one for instruction address matching and one for load/store data address monitoring.
 - **Hardware-Resolved Misalignment:** Unaligned memory accesses complete natively in hardware across two memory beats without raising software traps.
 - **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and Debug Module (0.13 spec) supporting halt, register and memory inspection, resume, and single-step.
-- **Hardened FreeRTOS Preemptive Multi-Tasking:** Verified FreeRTOS kernel with deterministic 63-cycle interrupt latency and 316-cycle task switch time.
-- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, tested and verified across Icarus Verilog, Verilator, and Vivado.
+- **FreeRTOS Preemptive Multi-Tasking:** FreeRTOS port with a five-stage simulation test suite (see below).
+- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator (full regression) and Icarus Verilog (smoke test), implemented with Vivado.
 
 
 ---
 
 ## Resource Utilization
+
+> These figures are from the revision before the synchronous-memory pipeline and have not been re-measured. The standalone-core rows are larger than the full SoC row, so at least one of them was built from a different revision or configuration.
 
 Synthesized and implemented with **AMD Vivado 2023.2** targeting the **AMD Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
 
@@ -67,14 +70,14 @@ Synthesized and implemented with **AMD Vivado 2023.2** targeting the **AMD Xilin
 
 ## Benchmark Metrics
 
-Measured on a Digilent Arty A7-100T at 20 MHz.
+Measured on a Digilent Arty A7-100T at 20 MHz, **on the revision before the synchronous-memory pipeline**. The current revision has not been measured on the board yet.
 
 | Benchmark | Per MHz | At 20 MHz |
 | :--- | :--- | :--- |
 | **CoreMark 1.0** (1100 iterations) | **2.913 CoreMark/MHz** | 58.3 CoreMark |
 | **Dhrystone 2.1** (500,000 runs, no inlining) | **1.659 DMIPS/MHz** | 33.2 DMIPS |
 
-Toolchain: GCC 14.2.0.
+Toolchain: GCC 14.2.0. CoreMark was built with `-march=rv32imc_zicsr`, Dhrystone with `-march=rv32im_zicsr`; all flags are in tests.md.
 
 
 Code and data run from on-chip block RAM. To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).
@@ -88,7 +91,7 @@ Detailed results: **[tests.md](tests.md)**
 | Tool | Version | Purpose |
 | :--- | :--- | :--- |
 | **Verilator** | 5.018 or later | Cycle-accurate RTL simulation for verification |
-| **Icarus Verilog** | 12.0 or later | Core simulation (`iverilog` / `vvp`) |
+| **Icarus Verilog** | 12.0 or later | *(optional)* alternative simulator; the build scripts use Verilator |
 | **Python** | 3.10 or later | Test-program builders, co-simulation, report generation |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling RTOS firmware and FPGA test firmware |
 | **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Arty A7 |
@@ -118,8 +121,10 @@ make help         # list all targets
 ./build.sh cosim      # co-simulate against the golden RV32IM ISA model
 ./build.sh rvfi       # RISC-V Formal Interface trace self-check
 ./build.sh zcb        # directed Zcb tests + negative control
-./build.sh trig       # Sdtrig hardware trigger tests
-./build.sh debug      # JTAG DTM + Debug Module
+./build.sh trig       # Sdtrig triggers raising a breakpoint exception
+./build.sh trigger    # Sdtrig triggers entering Debug Mode, armed over JTAG
+./build.sh directed   # one program per bug found by random co-simulation or review
+./build.sh debug      # JTAG DTM + Debug Module, halt during a divide
 ./build.sh priv       # SECURE config: M/U privilege, PMP, Smepmp, triggers
 ./build.sh axi        # AXI4-Lite master bridge BFM test
 ./build.sh fpga       # FPGA SoC simulation (UART banner + LED blink)
@@ -135,14 +140,14 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 
 ## FreeRTOS & RTOS Verification
 
-FreeRTOS port verified across 5 engineering stages in cycle-accurate Verilator simulation:
+FreeRTOS port tested in five stages in Verilator simulation (not yet run on the FPGA board):
 
 | Stage | What is Verified | Result |
 | :--- | :--- | :---: |
 | **1 — Baseline Demo** | Preemptive tick, queue FIFO ordering, semaphores, preemption negative control | **PASS** |
 | **2 — Smoke Suite** | Multi-tasking, preemption, register state preservation across switches, heap/stack safety | **PASS** |
 | **3 — Interrupts** | CLINT timer, software interrupt, ISR notifications, 10 competing interrupts under load | **PASS** |
-| **4 — Latency** | Interrupt latency (63 cycles, zero jitter) and scheduler latency (316 cycles) | **PASS** |
+| **4 — Latency** | Interrupt and scheduler latency measured in simulation, 20 samples of one scenario (not a worst-case bound); values in [`rtos/README.md`](rtos/README.md) | **PASS** |
 | **5 — Stress & RTA** | Three-task workload with mutex contention; 0 deadline misses on nominal run | **PASS** |
 
 Detailed results and reproduction guide: [`rtos/README.md`](rtos/README.md).

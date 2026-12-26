@@ -50,5 +50,6 @@ the `N` user-trap extension. See
 
 ## Conformance
 
-The RV32IMAC(+C) behaviour is checked against the official RISC-V unit tests and
-lock-step against a golden RV32IM ISA model — see [Verification](verification.md).
+The smoke program is compared retire by retire with a golden RV32IM ISA model;
+`riscv-arch-test` results are recorded in `tests.md` (the suite and its runner are
+not part of this repository) — see [Verification](verification.md).

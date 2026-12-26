@@ -36,6 +36,7 @@ rtos/build/
 *.bin
 *.mem
 *.hex
+!tests/hex/*.hex
 *.o
 
 # Editor and OS temporary files

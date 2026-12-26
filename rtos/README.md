@@ -64,9 +64,13 @@ python3 rtos/run_stress.py
 
 ## 3. Measured Timing Characteristics
 
+> These cycle counts are from simulation of the revision before the synchronous-memory
+> pipeline: 20 samples of one scenario. They are observed values, not worst-case bounds;
+> a divide or a multi-beat access in progress delays an interrupt further.
+
 From the Stage 4 cycle-accurate characterization ([`rtos/timing_results.json`](timing_results.json)):
 
-* **Interrupt Latency:** 63 cycles (deterministic; min=63, max=63, jitter=0).
+* **Interrupt Latency:** 63 cycles (min=63, max=63 over the 20 samples).
   * Hardware commit + vector redirect to `mtvec` + FreeRTOS 32-register context save to stack.
 * **Scheduler Latency:** 316–318 cycles (mean=316.2 cycles, jitter=2 cycles).
   * `vTaskNotifyGiveFromISR()` + `vTaskSwitchContext()` + context restore + `mret`.

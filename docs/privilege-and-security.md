@@ -22,8 +22,10 @@ The `SECURE` core includes an **8-region PMP**:
 
 - **Matching:** TOR (top-of-range), NA4, and NAPOT.
 - **Permissions:** read / write / execute, checked on instruction fetch and on
-  load/store *after* address generation.
-- **Locking:** locked entries apply to Machine mode too.
+  load/store *after* address generation. An access or instruction that spans two
+  words is checked for both.
+- **Locking:** locked entries apply to Machine mode too; a locked TOR entry also
+  locks the address register below it.
 - **Smepmp (`mseccfg`):** enhanced-PMP semantics: machine mode lockdown (`MML`,
   enforced with the Smepmp 1.0 permission table and its `pmpcfg` write rules),
   Machine-mode whitelisting (`MMWP`) and rule-lock bypass (`RLB`, which cannot
@@ -45,5 +47,4 @@ load-bearing negative control:
   then recovering;
 - an `N`-delegated user trap vectoring to `utvec` and returning with `URET`.
 
-See [Debug](debug.md) for the hardware trigger (breakpoint/watchpoint) support,
-which shares the `SECURE` build.
+See [Debug](debug.md) for the hardware trigger (breakpoint/watchpoint) support.

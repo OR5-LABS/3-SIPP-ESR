@@ -22,7 +22,7 @@ mkdir -p build/test-logs
 mode="${1:-check}"
 
 # entries recorded by --baseline, in run order
-ENTRIES="build.sh:sim build.sh:cosim build.sh:rvfi build.sh:zcb build.sh:trig build.sh:debug
+ENTRIES="build.sh:sim build.sh:cosim build.sh:rvfi build.sh:zcb build.sh:trig build.sh:directed build.sh:debug build.sh:trigger
 build.sh:priv build.sh:axi build.sh:fpga"
 
 count() {  # $1 = log -> "pass fail"

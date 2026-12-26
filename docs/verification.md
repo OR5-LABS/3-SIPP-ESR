@@ -1,8 +1,8 @@
 # Verification
 
 3-SIPP-ESR is verified with a layered flow — from quick self-checking smoke tests
-to lock-step co-simulation against an independent golden model and a formal
-interface.
+to lock-step co-simulation against an independent golden model and an RVFI trace
+check (simulation, not formal proof).
 
 ## Self-checking tests
 
@@ -18,16 +18,17 @@ check that silently stops working is caught.
 `build.sh cosim` runs the smoke program on the RTL **and** on an independent
 golden **RV32IM ISA model** (`tools/golden_rv32im.py`), comparing the committed
 instruction stream retire-by-retire (PC, instruction, register writes). Any
-divergence is reported at the first mismatching instruction.
+divergence is reported at the first mismatching instruction. The smoke program is
+short (142 instructions), so this is a basic check, not proof of ISA correctness.
 
 ```
-[cosim] MATCH — retires identical. RTL is ISA-correct.
+[cosim] MATCH — 142 retires identical. RTL is ISA-correct.
 ```
 
 ## RVFI (RISC-V Formal Interface)
 
-`build.sh rvfi` exposes an RVFI retirement port and checks the standard formal
-invariants over a real run: instruction-order monotonicity, `x0` always zero,
+`build.sh rvfi` exposes an RVFI retirement port and checks trace
+invariants over the smoke program: instruction-order monotonicity, `x0` always zero,
 PC continuity (each `pc_rdata` equals the previous `pc_wdata`), and no unknown
 (X) bits in the retired instruction word.
 

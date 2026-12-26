@@ -2,7 +2,7 @@
 # ============================================================================
 # 3-SIPP-ESR build & test driver (Verilator).
 #
-#   ./build.sh [sim|cosim|rvfi|zcb|trig|debug|priv|axi|rtos|rtos-suite|fpga|clean]
+#   ./build.sh [sim|cosim|rvfi|zcb|trig|directed|debug|trigger|priv|axi|rtos|rtos-suite|fpga|clean]
 #
 # 3-SIPP-ESR is a 3-stage in-order RV32IMAC(+B, Zcb) core. The datapath leaf
 # cells (ALU / muldiv / regfile / CSR / RVC / immgen / branch / decoder / PMP)
@@ -107,6 +107,62 @@ if [[ "$ACTION" == "debug" ]]; then
     "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
     tb/tb_three_sipp_es_debug.sv
   run_check '^DEBUG: PASS' sim/tb_three_sipp_es_debug
+  # A halt must not lose an instruction that is waiting in X (divide)
+  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_haltdiv -I"$C" -I"$R" \
+    "${CELLS[@]}" "$DBG" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
+    tb/tb_three_sipp_es_haltdiv.sv
+  run_check '^HALTDIV: PASS' sim/tb_three_sipp_es_haltdiv
+  exit 0
+fi
+
+if [[ "$ACTION" == "trigger" ]]; then
+  # Triggers with action=1 (enter Debug Mode), armed over JTAG, with near-miss
+  # negative controls. (./build.sh trig covers action=0, the breakpoint exception.)
+  echo "Building 3-SIPP-ESR JTAG trigger sim..."
+  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_trigger -I"$C" -I"$R" \
+    "${CELLS[@]}" "$DBG" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
+    tb/tb_three_sipp_es_trigger.sv
+  run_check '^TRIGGER: PASS' sim/tb_three_sipp_es_trigger
+  exit 0
+fi
+
+if [[ "$ACTION" == "directed" ]]; then
+  # One small program per bug found by random co-simulation or review (sw/directed).
+  # soc_* run on the default SoC (they need the CLINT), the others on the SECURE core.
+  # Images are assembled when a RISC-V GCC is found; otherwise tests/hex/ is used.
+  PFX=""
+  for p in "${RISCV_TC:+$RISCV_TC/}riscv-none-elf-" riscv-none-elf- riscv64-unknown-elf- riscv32-unknown-elf-; do
+    if command -v "${p}gcc" > /dev/null 2>&1; then PFX=$p; break; fi
+  done
+  mkdir -p programs/build/directed
+  for f in sw/directed/*.S; do
+    t=$(basename "$f" .S); o=programs/build/directed/$t
+    if [[ -n "$PFX" ]]; then
+      "${PFX}gcc" -march=rv32imac_zicsr_zifencei -mabi=ilp32 -nostdlib -nostartfiles -static -fno-pic \
+        -Wl,--no-relax -Isw/directed -T sw/link.ld "$f" -o "$o.elf"
+      "${PFX}objcopy" -O binary -j .text "$o.elf" "$o.bin"
+      "$PY" sw/bin2hex.py "$o.bin" "$o.hex" > /dev/null
+    else cp "tests/hex/$t.hex" "$o.hex"; fi
+  done
+  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_priv -I"$C" -I"$R" \
+    "${CELLS[@]}" "$R/three_sipp_esr_core.sv" tb/tb_three_sipp_es_priv.sv
+  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es -I"$C" -I"$R" \
+    "${CELLS[@]}" "$DBG" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" tb/tb_three_sipp_es.sv
+  fail=0
+  for f in sw/directed/*.S; do
+    t=$(basename "$f" .S); hex=programs/build/directed/$t.hex
+    if [[ $t == soc_* ]]; then
+      sim/tb_three_sipp_es +IMEM="$hex" 2>&1 | grep -q '^\[TB\] PASS' && r=PASS || r=FAIL
+    else
+      sim/tb_three_sipp_es_priv +IMEM="$hex" 2>&1 | grep -q '^RESULT: PASS' && r=PASS || r=FAIL
+    fi
+    printf "  %-18s %s\n" "$t" "$r"
+    [[ $r == PASS ]] || fail=1
+  done
+  [[ $fail -eq 0 ]] && echo "directed: ALL PASS" || { echo "directed: FAILURES"; exit 1; }
   exit 0
 fi
 

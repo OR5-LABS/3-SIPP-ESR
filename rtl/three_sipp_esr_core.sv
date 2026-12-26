@@ -1,18 +1,20 @@
 // ============================================================================
-// three_sipp_esr_core.sv — RV32IM, 3-stage in-order pipeline (F | X | W).
+// three_sipp_esr_core.sv — RV32IMACB_Zcb, 3-stage in-order pipeline (F | X | W).
 //
-// 3-SIPP-ESR is a compact, high-performance embedded-class core: a short 3-stage
-// pipeline with full forwarding and a dynamic branch predictor, in the space of
-// an ARM Cortex-M-style microcontroller.
+//   F : fetched word on imem_rdata -> decompress; next fetch address
+//   X : decode + register read + execute + load/store address phase
+//   W : load data / product -> register write
 //
-//   F : fetch (PC -> instr)
-//   X : decode + regfile read + ALU/branch/CSR/muldiv + memory-address
-//   W : memory access + writeback
+// Memory interface: SYNCHRONOUS READ (block RAM, SRAM macro). imem_addr is the
+// address of the NEXT fetch and imem_rdata returns it one clock later; dmem_* is
+// driven from X and dmem_rdata is sampled in W. Nothing uses the falling clock
+// edge, so every path has a full period.
 //
-// Because load data is produced in W on the same cycle a dependent instruction
-// is in X, a single W->X forwarding network covers ALL hazards — there is no
-// load-use stall. Only the multi-cycle M-extension stalls the front-end.
-// Branches/jumps/traps resolve in X with a 1-cycle flush.
+// Hazards: results held in the X/W register are forwarded to X. A load, atomic or
+// multiply followed immediately by a user of its result stalls X for one cycle
+// (the value is then read from the register file).
+// Control flow is predicted in F and checked in X; the redirect is applied from a
+// register, so a misprediction or trap costs 2 bubbles.
 //
 // Reuses the verified family leaf cells (ALU/muldiv/CSR/regfile).
 // ============================================================================
@@ -22,10 +24,8 @@ module three_sipp_es_core
   import three_sipp_es_pkg::*;
 #(
   parameter logic [XLEN-1:0] RESET_PC = 32'h0000_0000,
-  // SECURE=1 adds User privilege mode + an 8-region PMP (M/U memory isolation,
-  // Ibex-secure / OpenTitan class). Default 0 keeps the M-mode-only
-  // footprint byte-identical, so the shared RV32IMAC compliance build is unchanged
-  // and 3-SIPP-ESR stays 61/61.
+  // SECURE=1 adds User privilege mode and an 8-region PMP with Smepmp.
+  // SECURE=0 is M-mode only and elaborates none of that logic.
   parameter bit              SECURE    = 1'b0,
   // Dynamic branch prediction (gshare BHT + BTB), ON by default. Halfword-granular
   // (pc[1] in the index) so RVC 4-byte branches at 2-byte-aligned PCs can't alias a
@@ -33,8 +33,11 @@ module three_sipp_es_core
   // not-taken. Same design/verification path as three_sipp_es_core (see its comment).
   parameter bit              BPRED     = 1,
   parameter int unsigned     BHT_BITS  = 8,   // 2^8 = 256 2-bit gshare counters
-  parameter int unsigned     BTB_BITS  = 6,   // 2^6 = 64 direct-mapped BTB entries
-  parameter int unsigned     GHR_BITS  = 8    // global history length
+  parameter int unsigned     BTB_BITS  = 7,   // 2^7 = 128 direct-mapped BTB entries
+  parameter int unsigned     GHR_BITS  = 4,   // global history length
+  // 1: a load/AMO/multiply result is used one cycle later (short clock path)
+  // 0: it is forwarded straight into X (no stall, but memory -> ALU in one cycle)
+  parameter bit              LOAD_STALL = 1'b1
 )(
   input  logic              clk,
   input  logic              rst,
@@ -97,6 +100,7 @@ module three_sipp_es_core
   logic [XLEN-1:0] fx_pc, fx_instr;
   logic            fx_valid;
   logic [2:0]      fx_len;          // bytes of the FX instruction (2 or 4)
+  logic [1:0]      fx_ctr;          // BHT counter read with the instruction
   logic            straddle;        // mid 2-beat fetch of a word-straddling 32b instr
   logic [15:0]     strad_lo;        // low half captured in beat 1
   // branch-prediction bits carried F -> X (describe the fetched instruction)
@@ -112,16 +116,19 @@ module three_sipp_es_core
   logic [3:0]      xw_be;
   logic            xw_is_amo, xw_is_lr, xw_is_sc, xw_is_amo_rmw;
   logic [4:0]      xw_amo_f5;
-  logic [XLEN-1:0] xw_amo_addr, xw_amo_b;   // AMO address (rs1) + operand (rs2)
+  logic            xw_sc_ok, xw_is_mul, xw_mul_hi;
 
-  logic            redirect, md_stall;
+  logic            redirect;
   logic [XLEN-1:0] redirect_target;
-  logic            mem_beat_stall;   // W is doing the 1st of two misaligned beats
-  logic            beat2;            // registered: W is driving the 2nd beat
-  logic [31:0]     ld_w0;            // captured first word of a misaligned load
-  wire             fe_stall  = md_stall | mem_beat_stall;
-  // X-stage side effects are suppressed while X is frozen (muldiv or misaligned 2nd beat)
-  wire             ex_freeze = md_stall | mem_beat_stall;
+  logic            rdr_q;            // redirect, applied one cycle after X decided it
+  logic [XLEN-1:0] rdr_tgt_q;
+  wire             ex_v = fx_valid && !rdr_q;   // X holds a right-path instruction
+  wire             x_stall;          // X waits: load-use, divide or second PMP lookup
+  wire             mem_beat_stall;   // W needs the data bus for another beat
+  logic [1:0]      mbeat;            // beat of a multi-beat access in W
+  logic [31:0]     ld_w0;            // first word of a misaligned load / AMO old value
+  wire             fe_stall  = x_stall | mem_beat_stall;
+  wire             ex_freeze = fe_stall;   // no X side effects while X waits
 
   // ---- RISC-V external debug (drain-to-halt on this 3-stage pipeline) -------
   logic            dbg_mode;        // halted in debug mode
@@ -135,13 +142,17 @@ module three_sipp_es_core
   logic [XLEN-1:0] dpc_cap;
   assign dbg_halted = dbg_mode;
   // EBREAK enters debug (not a trap) when dcsr.ebreakm is set
-  wire ebreak_to_debug = fx_valid && (fx_instr==32'h00100073) && dcsr_ebreakm && !dbg_mode;
+  wire ebreak_to_debug = ex_v && !ex_freeze && (fx_instr==32'h00100073) && dcsr_ebreakm && !dbg_mode && !acc_fetch_fault;
+  wire acc_fetch_fault;              // PMP fetch fault (assigned in X)
+  wire trig_to_debug;                // trigger with action=1 (assigned in X)
+  wire to_debug_now = ebreak_to_debug | trig_to_debug;
+  logic dbg_trig_cause;              // halt cause: 1 = trigger, 0 = ebreak
   // freeze the front-end (no new fetch) while halting/halted/step-1-done/ebreak
   wire step_halt_now = step_active && fx_valid && !dbg_mode;
   wire dbg_freeze = dbg_mode | halt_req | (dbg_haltreq & ~dbg_mode) |
-                    ebreak_to_debug | step_halt_now;
+                    step_halt_now;   // (to_debug_now flushes through rdr_q, then halt_req holds)
   wire dbg_resume_now = dbg_mode & dbg_resumereq;
-  wire pipe_drained = !fx_valid && !xw_valid;   // nothing left in X or W
+  wire pipe_drained = !fx_valid && !xw_valid && !rdr_q;   // nothing left in X or W
   // debug abstract-access (borrow idle regfile/CSR ports while halted)
   wire        dbg_do     = dbg_mode && dbg_ar_valid && !dbg_ar_busy;
   wire        dbg_gpr_we = dbg_do && dbg_ar_write && !dbg_ar_csr;
@@ -153,119 +164,126 @@ module three_sipp_es_core
   // ==========================================================================
   // F stage
   // ==========================================================================
-  logic [XLEN-1:0] pc;
-  // straddle beat re-reads the next aligned word; otherwise read the word at PC
-  assign imem_addr = straddle ? ({pc[XLEN-1:2], 2'b00} + 32'd4) : pc;
-
-  // ---- Dynamic branch predictor: gshare BHT (2-bit counters) + BTB ----------
-  // Lookup is combinational at F; update is at X where the branch/jal resolves.
-  // JALR is unpredicted (register target). Halfword-granular indexing (pc[1] in
-  // the index) — see the three_sipp_es_core note: without it, an RVC compressed instr
-  // aliases a straddling 4-byte branch's BTB entry, gets a false hit, is predicted
-  // taken, and (being a non-branch) is never corrected in X -> pipeline diverges.
+  // The next fetch address depends only on registers (PC, BTB, BHT, RAS) and on two
+  // "is it compressed" bit pairs of the fetched word. A BTB hit steers the fetch
+  // with no bubble; X checks every prediction.
   localparam int unsigned BHT_ENTRIES = (1 << BHT_BITS);
   localparam int unsigned BTB_ENTRIES = (1 << BTB_BITS);
   localparam int unsigned BTB_TAGW    = XLEN - BTB_BITS - 1;
-  logic [1:0]           bht [0:BHT_ENTRIES-1];
-  logic                 btb_valid [0:BTB_ENTRIES-1];
-  logic [BTB_TAGW-1:0]  btb_tag   [0:BTB_ENTRIES-1];
-  logic [XLEN-1:0]      btb_tgt   [0:BTB_ENTRIES-1];
-  logic                 btb_isjal [0:BTB_ENTRIES-1];
+  // Word address folded with pc[1]: 4-byte code uses every entry, and compressed
+  // code at a 2-byte boundary still gets its own index. pc[1] is part of the tag.
+  function automatic logic [BTB_BITS-1:0] btb_idx(input logic [XLEN-1:0] a);
+    btb_idx = a[BTB_BITS+1:2] ^ {a[1], {(BTB_BITS-1){1'b0}}};
+  endfunction
+  function automatic logic [BTB_TAGW-1:0] btb_tagf(input logic [XLEN-1:0] a);
+    btb_tagf = {a[XLEN-1:BTB_BITS+2], a[1]};
+  endfunction
+  localparam logic [1:0] BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2;
+
+  (* ram_style = "distributed" *) logic [1:0]          bht [0:BHT_ENTRIES-1];
+  logic [BTB_ENTRIES-1:0]                              btb_valid;
+  (* ram_style = "distributed" *) logic [BTB_TAGW-1:0] btb_tag [0:BTB_ENTRIES-1];
+  (* ram_style = "distributed" *) logic [XLEN-1:1]     btb_tgt [0:BTB_ENTRIES-1];
+  (* ram_style = "distributed" *) logic [1:0]          btb_typ [0:BTB_ENTRIES-1];
   logic [GHR_BITS-1:0]  ghist;
 
-  wire [BHT_BITS-1:0] bht_rd_idx = pc[BHT_BITS:1] ^ ghist[BHT_BITS-1:0];
-  wire [BTB_BITS-1:0] btb_rd_idx = pc[BTB_BITS:1];
-  wire [BTB_TAGW-1:0] btb_rd_tag = pc[XLEN-1:BTB_BITS+1];
-  wire                btb_hit    = BPRED && btb_valid[btb_rd_idx] &&
-                                   (btb_tag[btb_rd_idx] == btb_rd_tag);
-  wire                bht_taken  = bht[bht_rd_idx][1];
-  wire                predict_taken  = btb_hit && (btb_isjal[btb_rd_idx] || bht_taken);
-  wire [XLEN-1:0]     predict_target = btb_tgt[btb_rd_idx];
+  logic [XLEN-1:0]      pc;        // PC of the instruction whose word is on imem_rdata
+  logic [XLEN-1:2]      faddr;     // word address that produced imem_rdata
 
-  // predictor-update signals (driven from X, consumed by the update always_ff)
-  logic                bp_upd_en, bp_upd_taken, bp_upd_isjal;
+  // Halfword-granular indexing (pc[1] included): with RVC, a branch can sit on a
+  // 2-byte boundary next to a non-branch in the same word.
+  wire [BHT_BITS-1:0] bht_rd_idx = pc[BHT_BITS:1] ^ BHT_BITS'(ghist);
+  wire [BTB_BITS-1:0] btb_rd_idx = btb_idx(pc);
+  wire [1:0]          bht_rd     = bht[bht_rd_idx];
+  wire [1:0]          btb_rd_typ = btb_typ[btb_rd_idx];
+  wire                btb_hit    = BPRED && btb_valid[btb_rd_idx] &&
+                                   (btb_tag[btb_rd_idx] == btb_tagf(pc));
+
+  // predictor-update signals (registered in X, consumed by the update block)
+  logic                bp_upd_en, bp_upd_cond, bp_upd_taken, bp_upd_ret;
   logic [XLEN-1:0]     bp_upd_pc, bp_upd_target;
   logic [GHR_BITS-1:0] bp_upd_ghist;
+  logic [1:0]          bp_upd_ctr;
 
-  // RVC: decompress the halfword at PC
+  // ---- Return address stack: pushed/popped by right-path instructions in X ---
+  localparam int unsigned RAS_N = 8, RAS_PW = 3;
+  logic [XLEN-1:1]   ras [0:RAS_N-1];
+  logic [RAS_PW-1:0] ras_ptr;      // next free slot
+  logic [RAS_PW:0]   ras_cnt;
+  logic [XLEN-1:1]   ras_top;      // registered copy of the top entry
+  logic              ras_valid;
+
+  wire             if_pred_taken  = btb_hit && ((btb_rd_typ == BT_JUMP) ||
+                                                (btb_rd_typ == BT_RET && ras_valid) ||
+                                                (btb_rd_typ == BT_BRANCH && bht_rd[1]));
+  wire [XLEN-1:0]  if_pred_target = {(btb_rd_typ == BT_RET) ? ras_top : btb_tgt[btb_rd_idx], 1'b0};
+
+  // ---- fetched word -> instruction -------------------------------------------
   wire [15:0] fetch_half = pc[1] ? imem_rdata[31:16] : imem_rdata[15:0];
   wire [31:0] c_instr32;
   wire        c_is_comp, c_illegal;
   three_sipp_es_rvc u_rvc (.instr16(fetch_half), .instr32(c_instr32),
                      .is_compressed(c_is_comp), .decomp_illegal(c_illegal));
-
-  // a 32-bit instruction at an odd halfword needs a second fetch beat
-  wire need_straddle  = !c_is_comp && pc[1] && !straddle;
+  wire        lo_comp = (imem_rdata[1:0]   != 2'b11);
+  wire        hi_comp = (imem_rdata[17:16] != 2'b11);
+  // 32-bit instruction in the upper half whose low half is not saved yet
+  wire        need_straddle = pc[1] && !straddle && !hi_comp;
+  wire        is_comp_f     = !straddle && (pc[1] ? hi_comp : lo_comp);
   wire [31:0] fetched_instr = straddle  ? {imem_rdata[15:0], strad_lo}
-                            : c_is_comp ? (c_illegal ? 32'h0 : c_instr32)
+                            : is_comp_f ? (c_illegal ? 32'h0 : c_instr32)
                             : imem_rdata;
-  wire [2:0]  fetched_len   = (straddle || !c_is_comp) ? 3'd4 : 3'd2;
 
-  // ---- Return Address Stack (RAS) — predicts function returns (same design as
-  //      three_sipp_es_core; correctness-safe since X recomputes the real jalr_t) -----
-  localparam int unsigned RAS_N = 8, RAS_PW = 3;
-  logic [XLEN-1:0]  ras [0:RAS_N-1];
-  logic [RAS_PW-1:0] ras_ptr; logic [RAS_PW:0] ras_cnt;
-  wire  [RAS_PW-1:0] ras_top_idx = ras_ptr - 1'b1;
-  wire               ras_valid   = (ras_cnt != 0);
-  wire [6:0] f_op  = fetched_instr[6:0];
-  wire [4:0] f_rd  = fetched_instr[11:7];
-  wire [4:0] f_rs1 = fetched_instr[19:15];
-  wire f_rd_link   = (f_rd  == 5'd1) || (f_rd  == 5'd5);
-  wire f_rs1_link  = (f_rs1 == 5'd1) || (f_rs1 == 5'd5);
-  wire f_is_jalr   = (f_op == 7'b1100111);
-  wire f_is_jal    = (f_op == 7'b1101111);
-  wire f_is_ret    = BPRED && f_is_jalr && f_rs1_link && !f_rd_link;
-  wire f_is_call   = BPRED && (f_is_jal || f_is_jalr) && f_rd_link;
-  wire            ras_predict      = f_is_ret && ras_valid;
-  wire            predict_taken_f  = ras_predict ? 1'b1 : predict_taken;
-  wire [XLEN-1:0] predict_target_f = ras_predict ? ras[ras_top_idx] : predict_target;
+  // Sequential flow. If the next instruction starts in the upper half of the word
+  // just read, that half is either compressed (same word again) or the start of a
+  // 32-bit instruction: it is saved and the following word is fetched, so straight
+  // line code never loses a cycle to an unaligned instruction.
+  wire        next_in_hi = straddle || (!pc[1] && lo_comp);
+  wire        seq_strad  = next_in_hi && !hi_comp;
+  wire        seq_same   = next_in_hi &&  hi_comp;
+  wire [XLEN-1:2] faddr_p1 = faddr + 30'd1;
+  wire [XLEN-1:0] pc_p2 = pc + 32'd2;
+  wire [XLEN-1:0] pc_p4 = pc + 32'd4;
 
-  always_ff @(posedge clk) begin
-    if (rst) begin
-      pc <= RESET_PC; fx_valid <= 1'b0; straddle <= 1'b0; strad_lo <= 16'h0; fx_len <= 3'd4;
-      fx_pred_taken <= 1'b0; fx_pred_target <= '0; fx_ghist <= '0;
-    end else if (redirect) begin
-      pc <= redirect_target; fx_valid <= 1'b0; straddle <= 1'b0;
-    end else if (dbg_resume_now) begin
-      pc <= dpc; fx_valid <= 1'b0; straddle <= 1'b0;         // resume: refetch at dpc
-    end else if (dbg_freeze) begin
-      fx_valid <= 1'b0;                                       // halting/halted: stop fetch (hold pc)
-    end else if (fe_stall) begin
-      // hold PC, FX and the straddle state while EX waits on muldiv / W's 2nd beat
-    end else if (need_straddle) begin
-      strad_lo <= imem_rdata[31:16];   // capture low half, fetch next word next cycle
-      straddle <= 1'b1;
-      fx_valid <= 1'b0;                // bubble this cycle (no instruction produced)
-    end else begin
-      fx_valid <= 1'b1;
-      fx_pc    <= pc;
-      fx_instr <= fetched_instr;
-      fx_len   <= fetched_len;
-      fx_pred_taken  <= predict_taken_f;
-      fx_pred_target <= predict_target_f;
-      fx_ghist       <= ghist;
-      straddle <= 1'b0;
-      // predicted-taken control flow steers the next fetch to the predicted target
-      pc       <= predict_taken_f ? predict_target_f : (pc + {29'd0, fetched_len});
-    end
+  logic [XLEN-1:2] faddr_n;
+  always_comb begin
+    if      (rdr_q)                            faddr_n = rdr_tgt_q[XLEN-1:2];
+    else if (dbg_resume_now)                   faddr_n = dpc[XLEN-1:2];
+    else if (dbg_freeze | fe_stall)            faddr_n = faddr;
+    else if (if_pred_taken && !need_straddle)  faddr_n = if_pred_target[XLEN-1:2];
+    else if (seq_same)                         faddr_n = faddr;
+    else                                       faddr_n = faddr_p1;
   end
+  assign imem_addr = rst ? RESET_PC : {faddr_n, 2'b00};
 
-  // ---- Decoupled Return Address Stack (RAS) storage update -----------------
-  // Decoupling RAS into its own clocked process isolates its write-enable logic
-  // from the main F-stage PC steering and pipeline stall networks.
   always_ff @(posedge clk) begin
     if (rst) begin
-      ras_ptr <= '0;
-      ras_cnt <= '0;
-    end else if (!fe_stall && !redirect && !dbg_freeze && !need_straddle) begin
-      if (f_is_call) begin
-        ras[ras_ptr] <= pc + {29'd0, fetched_len};
-        ras_ptr      <= ras_ptr + 1'b1;
-        if (ras_cnt != RAS_N) ras_cnt <= ras_cnt + 1'b1;
-      end else if (f_is_ret && ras_valid) begin
-        ras_ptr      <= ras_ptr - 1'b1;
-        ras_cnt      <= ras_cnt - 1'b1;
+      pc <= RESET_PC; faddr <= RESET_PC[XLEN-1:2];
+      fx_valid <= 1'b0; straddle <= 1'b0; strad_lo <= 16'h0; fx_len <= 3'd4;
+      fx_pred_taken <= 1'b0; fx_pred_target <= '0; fx_ghist <= '0; fx_ctr <= 2'b01;
+    end else begin
+      faddr <= faddr_n;
+      if (rdr_q) begin
+        pc <= rdr_tgt_q; fx_valid <= 1'b0; straddle <= 1'b0;
+      end else if (dbg_resume_now) begin
+        pc <= dpc; fx_valid <= 1'b0; straddle <= 1'b0;         // resume: refetch at dpc
+      end else if (fe_stall) begin
+        // hold PC, FX and the straddle state while X or W is busy
+      end else if (dbg_freeze) begin
+        fx_valid <= 1'b0;                                       // halting/halted: stop fetch
+      end else if (need_straddle) begin
+        strad_lo <= imem_rdata[31:16]; straddle <= 1'b1; fx_valid <= 1'b0;
+      end else begin
+        fx_valid       <= 1'b1;
+        fx_pc          <= pc;
+        fx_instr       <= fetched_instr;
+        fx_len         <= is_comp_f ? 3'd2 : 3'd4;
+        fx_pred_taken  <= if_pred_taken;
+        fx_pred_target <= if_pred_target;
+        fx_ghist       <= ghist;
+        fx_ctr         <= bht_rd;
+        straddle       <= seq_strad && !if_pred_taken;
+        strad_lo       <= imem_rdata[31:16];
+        pc             <= if_pred_taken ? if_pred_target : is_comp_f ? pc_p2 : pc_p4;
       end
     end
   end
@@ -293,7 +311,8 @@ module three_sipp_es_core
   wire             rf_we_eff  = dbg_gpr_we | rf_we;
   wire [4:0]       rf_wa_eff  = dbg_gpr_we ? dbg_ar_regno[4:0] : rf_wa;
   wire [XLEN-1:0]  rf_wd_eff  = dbg_gpr_we ? dbg_ar_wdata      : wb_value;
-  three_sipp_es_regfile u_rf (
+  // no write-through: a value being written is either forwarded (op1/op2) or waited for
+  three_sipp_es_regfile #(.WRITE_FIRST(1'b0)) u_rf (
     .clk(clk), .ra1(rf_ra1_eff), .ra2(rs2), .rd1(rdata1), .rd2(rdata2),
     .we(rf_we_eff), .wa(rf_wa_eff), .wd(rf_wd_eff)
   );
@@ -345,79 +364,71 @@ module three_sipp_es_core
   wire        is_uret = SECURE && (fx_instr == 32'h00200073);
   wire        illegal_eff = (d_illegal && !amo_valid && !is_uret);
 
-  // ---- W-stage final writeback value (needed for forwarding into X) --------
-  // A misaligned access (word at off!=0, or half at off=3) crosses a word
-  // boundary and takes a 2nd memory beat; the pipeline freezes for that cycle.
+  // ---- W stage: multi-beat accesses ------------------------------------------
+  // The first word is requested by X. When W needs the bus again X is frozen
+  // (mem_beat_stall) and W drives the address phase:
+  //   misaligned : beat 0 keeps word 0 and requests word 1, beat 1 completes
+  //   AMO<op>    : beat 0 keeps the old word, beat 1 writes op(old, rs2),
+  //                beat 2 completes
   wire mem_mis = xw_valid && (xw_mem_re || xw_mem_we) &&
                  ((xw_mem_width==2'd2 && xw_addr_lo!=2'b00) ||
                   (xw_mem_width==2'd1 && xw_addr_lo==2'b11));
-
-  // ---- RV32 'A' atomics in W ----------------------------------------------
-  // AMO<op> = 2-beat read-modify-write (load->ld_w0, store op(ld_w0,rs2)); LR is
-  // a 1-beat load that arms the reservation; SC stores rs2 iff the reservation
-  // matches (rd = 0 ok / 1 fail). Address = rs1 (word-aligned).
-  logic            resv_valid;
-  logic [XLEN-1:0] resv_addr;
-  wire             amo_here    = xw_valid && xw_is_amo;
-  wire [XLEN-1:0]  amo_addr_al = {xw_amo_addr[XLEN-1:2], 2'b00};
-  wire             sc_ok       = resv_valid && (resv_addr == amo_addr_al);
-  wire             amo_rmw_b1  = amo_here && xw_is_amo_rmw && !beat2;  // load beat
-  wire             amo_rmw_b2  = amo_here && xw_is_amo_rmw && beat2;   // store beat
-  wire             amo_do_load = amo_here && (xw_is_lr || amo_rmw_b1);
-  wire             amo_do_store= amo_here && ((xw_is_sc && sc_ok) || amo_rmw_b2);
-  logic [XLEN-1:0] amo_res;
+  wire             amo_here  = xw_valid && xw_is_amo;
+  wire             amo_rmw   = amo_here && xw_is_amo_rmw;
+  wire             mis_b0    = mem_mis && (mbeat == 2'd0);
+  wire             amo_store = amo_rmw && (mbeat == 2'd1);
+  assign mem_beat_stall = mis_b0 || (amo_rmw && (mbeat != 2'd2));
+  logic [XLEN-1:0] amo_res;                       // op(old word, rs2)
   always_comb unique case (xw_amo_f5)
-    5'b00001: amo_res = xw_amo_b;                                             // SWAP
-    5'b00000: amo_res = ld_w0 + xw_amo_b;                                     // ADD
-    5'b00100: amo_res = ld_w0 ^ xw_amo_b;                                     // XOR
-    5'b01100: amo_res = ld_w0 & xw_amo_b;                                     // AND
-    5'b01000: amo_res = ld_w0 | xw_amo_b;                                     // OR
-    5'b10000: amo_res = ($signed(ld_w0) < $signed(xw_amo_b)) ? ld_w0 : xw_amo_b; // MIN
-    5'b10100: amo_res = ($signed(ld_w0) > $signed(xw_amo_b)) ? ld_w0 : xw_amo_b; // MAX
-    5'b11000: amo_res = (ld_w0 < xw_amo_b) ? ld_w0 : xw_amo_b;                // MINU
-    5'b11100: amo_res = (ld_w0 > xw_amo_b) ? ld_w0 : xw_amo_b;                // MAXU
-    default:  amo_res = xw_amo_b;
+    5'b00001: amo_res = xw_store_data;                                              // SWAP
+    5'b00000: amo_res = ld_w0 + xw_store_data;                                      // ADD
+    5'b00100: amo_res = ld_w0 ^ xw_store_data;                                      // XOR
+    5'b01100: amo_res = ld_w0 & xw_store_data;                                      // AND
+    5'b01000: amo_res = ld_w0 | xw_store_data;                                      // OR
+    5'b10000: amo_res = ($signed(ld_w0) < $signed(xw_store_data)) ? ld_w0 : xw_store_data; // MIN
+    5'b10100: amo_res = ($signed(ld_w0) > $signed(xw_store_data)) ? ld_w0 : xw_store_data; // MAX
+    5'b11000: amo_res = (ld_w0 < xw_store_data) ? ld_w0 : xw_store_data;            // MINU
+    5'b11100: amo_res = (ld_w0 > xw_store_data) ? ld_w0 : xw_store_data;            // MAXU
+    default:  amo_res = xw_store_data;
   endcase
 
-  assign mem_beat_stall = (mem_mis && !beat2) || amo_rmw_b1;
-
   always_ff @(posedge clk) begin
-    if (rst) resv_valid <= 1'b0;
-    else if (amo_here && xw_is_lr)        begin resv_valid <= 1'b1; resv_addr <= amo_addr_al; end
-    else if (amo_here && xw_is_sc)        resv_valid <= 1'b0;
-    else if (xw_valid && xw_mem_we)       resv_valid <= 1'b0;
+    if (rst) begin mbeat <= 2'd0; ld_w0 <= 32'b0; end
+    else begin
+      if (mem_beat_stall && mbeat == 2'd0) ld_w0 <= dmem_rdata;   // first word
+      mbeat <= mem_beat_stall ? (mbeat + 2'd1) : 2'd0;
+    end
   end
 
   // load assembly: {word1,word0} >> off*8, then width-extract
-  wire [63:0] ld_comb = beat2 ? {dmem_rdata, ld_w0} : {32'b0, dmem_rdata};
-  wire [63:0] ld_sh   = ld_comb >> {xw_addr_lo, 3'b000};
+  wire [63:0] ld_comb = mbeat[0] ? {dmem_rdata, ld_w0} : {32'b0, dmem_rdata};
+  wire [31:0] ld_sh   = 32'(ld_comb >> {xw_addr_lo, 3'b000});
   wire [7:0]  w_b = ld_sh[7:0];
   wire [15:0] w_h = ld_sh[15:0];
   wire [XLEN-1:0] w_load =
       (xw_mem_width==2'd0) ? (xw_mem_unsigned ? {24'b0,w_b} : {{24{w_b[7]}},w_b}) :
       (xw_mem_width==2'd1) ? (xw_mem_unsigned ? {16'b0,w_h} : {{16{w_h[15]}},w_h}) :
-      ld_sh[31:0];
+      ld_sh;
   // AMO writeback: LR -> loaded word; SC -> 0 (ok) / 1 (fail); AMO<op> -> old word
   wire [XLEN-1:0] amo_wb = xw_is_lr ? dmem_rdata
-                         : xw_is_sc ? (sc_ok ? 32'd0 : 32'd1)
+                         : xw_is_sc ? {31'd0, !xw_sc_ok}
                          :            ld_w0;
+  wire [63:0]     mul_p;
   wire [XLEN-1:0] w_wb = amo_here    ? amo_wb
                        : xw_mem_re    ? w_load
+                       : xw_is_mul    ? (xw_mul_hi ? mul_p[63:32] : mul_p[31:0])
                        :                xw_result;
 
-  always_ff @(posedge clk) begin
-    if (rst) begin beat2 <= 1'b0; ld_w0 <= 32'b0; end
-    else begin
-      if (mem_beat_stall) ld_w0 <= dmem_rdata;   // capture word0 (load)
-      beat2 <= mem_beat_stall;
-    end
-  end
-
-  // ---- forwarding: only source is the W stage -----------------------------
-  wire fwd1 = xw_valid && xw_reg_we && (xw_rd!=5'd0) && (xw_rd==rs1);
-  wire fwd2 = xw_valid && xw_reg_we && (xw_rd!=5'd0) && (xw_rd==rs2);
-  wire [XLEN-1:0] op1 = fwd1 ? w_wb : rdata1;
-  wire [XLEN-1:0] op2 = fwd2 ? w_wb : rdata2;
+  // ---- operands: forwarding from the X/W register, one-cycle use stall --------
+  wire w_hit1  = xw_valid && xw_reg_we && (xw_rd!=5'd0) && (xw_rd==rs1);
+  wire w_hit2  = xw_valid && xw_reg_we && (xw_rd!=5'd0) && (xw_rd==rs2);
+  wire w_late  = xw_mem_re || xw_is_amo || xw_is_mul;   // value known only at the end of W
+  wire [XLEN-1:0] op1 = w_hit1 ? (LOAD_STALL ? xw_result : w_wb) : rdata1;
+  wire [XLEN-1:0] op2 = w_hit2 ? (LOAD_STALL ? xw_result : w_wb) : rdata2;
+  wire x_uses_rs1 = !(fx_instr[6:0] == OP_LUI || fx_instr[6:0] == OP_AUIPC ||
+                      fx_instr[6:0] == OP_JAL);
+  wire use_stall  = LOAD_STALL && ex_v && w_late &&
+                    ((w_hit1 && x_uses_rs1) || (w_hit2 && (d_uses_rs2 || is_amo)));
 
   // ---- ALU -----------------------------------------------------------------
   wire [XLEN-1:0] alu_a = d_use_pc  ? fx_pc  : op1;
@@ -425,27 +436,64 @@ module three_sipp_es_core
   logic [XLEN-1:0] alu_y;
   three_sipp_es_alu u_alu (.op(d_alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
 
-  // Own adder for the load/store address used by the PMP and debug-trigger
-  // checks, so those do not wait for the ALU result mux.
-  (* keep = "true" *) wire [XLEN-1:0] ea = op1 + id_imm;
+  // Load/store/JALR address: own adder and own immediate select, so the memory
+  // address does not wait for the decoder or the ALU result mux.
+  wire [11:0] ea_imm = (fx_instr[6:2] == 5'b01000) ? {fx_instr[31:25], fx_instr[11:7]}   // store
+                     : (fx_instr[6:2] == 5'b01011) ? 12'd0                               // atomic
+                     :                               fx_instr[31:20];                    // load, JALR
+  wire [XLEN-1:0] ea_offs = {{20{ea_imm[11]}}, ea_imm};
+  (* keep = "true" *) wire [XLEN-1:0] ea = op1 + ea_offs;
 
   logic br_taken;
   three_sipp_es_branch u_br (.br_op(d_br_op), .a(op1), .b(op2), .taken(br_taken));
 
-  // ---- multiply/divide -----------------------------------------------------
+  // ---- multiply: partial products registered at the end of X (DSP registers),
+  // summed in W ---------------------------------------------------------------
+  wire               x_is_mul = d_is_md && !funct3[2];
+  wire               x_is_div = d_is_md &&  funct3[2];
+  wire               mul_sa = (funct3[1:0] == 2'b01) || (funct3[1:0] == 2'b10);   // MULH, MULHSU
+  wire               mul_sb = (funct3[1:0] == 2'b01);                             // MULH
+  wire signed [16:0] mul_ah = {mul_sa & op1[31], op1[31:16]};
+  wire signed [16:0] mul_bh = {mul_sb & op2[31], op2[31:16]};
+  wire signed [16:0] mul_al = {1'b0, op1[15:0]};
+  wire signed [16:0] mul_bl = {1'b0, op2[15:0]};
+  (* use_dsp = "yes" *) logic signed [33:0] mul_ll, mul_lh, mul_hl, mul_hh;
+  always_ff @(posedge clk) begin
+    if (!mem_beat_stall) begin
+      mul_ll <= mul_al * mul_bl;
+      mul_lh <= mul_al * mul_bh;
+      mul_hl <= mul_ah * mul_bl;
+      mul_hh <= mul_ah * mul_bh;
+    end
+  end
+  wire signed [34:0] mul_mid = mul_lh + mul_hl;
+  assign mul_p = {mul_hh[31:0], mul_ll[31:0]} + {{13{mul_mid[34]}}, mul_mid, 16'b0};
+
+  // ---- divide (iterative) ----------------------------------------------------
   logic md_busy, md_done, md_inflight; logic [XLEN-1:0] md_result;
+  wire  pmp_stall;                   // SECURE: second PMP lookup of a word-crossing access
+  // Without the use stall the operands may come from a load whose second beat is
+  // still outstanding: wait for it.
+  wire  md_start = ex_v && x_is_div && !md_inflight && !md_busy && !use_stall && !pmp_stall &&
+                   (LOAD_STALL || !mem_beat_stall);
   three_sipp_es_muldiv u_md (
-    .clk(clk), .rst(rst),
-    .start(fx_valid && d_is_md && !md_inflight && !md_busy),
+    .clk(clk), .rst(rst), .start(md_start),
     .op(d_md_op), .a(op1), .b(op2),
     .busy(md_busy), .done(md_done), .result(md_result)
   );
-  assign md_stall = fx_valid && d_is_md && !md_done;
   always_ff @(posedge clk) begin
-    if (rst)          md_inflight <= 1'b0;
-    else if (md_done) md_inflight <= 1'b0;
-    else if (fx_valid && d_is_md && !md_busy && !md_inflight) md_inflight <= 1'b1;
+    if (rst)           md_inflight <= 1'b0;
+    else if (md_done)  md_inflight <= 1'b0;
+    else if (md_start) md_inflight <= 1'b1;
   end
+  // The quotient appears for one cycle; keep it if W freezes X in that cycle.
+  logic md_have; logic [XLEN-1:0] md_keep;
+  always_ff @(posedge clk) begin
+    if (rst || !ex_freeze) md_have <= 1'b0;
+    else if (md_done)      md_have <= 1'b1;
+    if (md_done) md_keep <= md_result;
+  end
+  assign x_stall = use_stall || pmp_stall || (ex_v && x_is_div && !md_done && !md_have);
 
   // effective CSR address multiplexes normal instruction CSR with debug abstract access
   wire [11:0] csr_addr_eff = dbg_mode ? dbg_ar_regno : sys_imm12;
@@ -598,7 +646,7 @@ module three_sipp_es_core
   wire         fetch_m, data_m, mmwp_w, mml_w;
   wire [127:0] pmpcfg_w;
   wire [511:0] pmpaddr_w;
-  wire acc_fetch_fault, acc_load_fault, acc_store_fault;
+  wire acc_load_fault, acc_store_fault;
   // Privileged-operation faults from U-mode (all illegal-instruction traps):
   //  - access to a CSR above User level (address bits [9:8] != 00)
   //  - MRET (a trap-return instruction; only legal in M-mode)
@@ -613,26 +661,47 @@ module three_sipp_es_core
   // Data access checked by the PMP: loads/stores use the ALU address; AMO / LR /
   // SC address memory with rs1 (op1) and are checked the same way (LR = read,
   // SC = write, AMO<op> = read + write, reported as a store/AMO access fault).
-  wire [XLEN-1:0] ls_addr = amo_valid ? op1 : ea;
+  wire [XLEN-1:0] ls_addr = ea;
   wire            ls_re   = d_mem_re | (amo_valid & !is_sc);
   wire            ls_we   = d_mem_we | (amo_valid & !is_lr);
   generate if (SECURE) begin : g_pmp
     wire pmp_fetch_fault, pmp_data_fault;
+    // Every byte must be permitted. PMP granularity is 4 bytes, so an access inside
+    // one word needs one lookup; one that spans two words is looked up twice.
+    wire [2:0] ls_last  = {1'b0, ls_addr[1:0]} + ((d_mem_width == 2'd2) ? 3'd3 :
+                                                  (d_mem_width == 2'd1) ? 3'd1 : 3'd0);
+    wire       ls_span  = (d_mem_re || d_mem_we) && ls_last[2];
+    wire       if_span  = fx_pc[1] && (fx_len == 3'd4);
+    logic      pmp_b2, ff_q, df_q;               // second lookup, result of the first
+    logic [XLEN-1:2] ls_next, if_next;
+    always_ff @(posedge clk) begin
+      if (rst) pmp_b2 <= 1'b0;
+      else     pmp_b2 <= pmp_stall ? 1'b1 : (ex_freeze && pmp_b2);
+      if (pmp_stall) begin
+        ff_q <= pmp_fetch_fault; df_q <= pmp_data_fault;
+        ls_next <= ls_span ? ls_addr[XLEN-1:2] + 30'd1 : ls_addr[XLEN-1:2];
+        if_next <= if_span ? fx_pc[XLEN-1:2] + 30'd1 : fx_pc[XLEN-1:2];
+      end
+    end
+    assign pmp_stall = ex_v && (ls_span || if_span) && !pmp_b2 && !use_stall && !mem_beat_stall;
+    wire [XLEN-1:0] if_chk = pmp_b2 ? {if_next, 2'b00} : fx_pc;
+    wire [XLEN-1:0] ls_chk = pmp_b2 ? {ls_next, 2'b00} : ls_addr;
     three_sipp_es_pmp #(.NPMP(NPMP)) u_pmp_if (    // instruction-fetch check
       .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
-      .addr(fx_pc), .priv_m(fetch_m), .mmwp(mmwp_w), .mml(mml_w), .do_r(1'b0), .do_w(1'b0), .do_x(1'b1),
+      .addr(if_chk), .priv_m(fetch_m), .mmwp(mmwp_w), .mml(mml_w), .do_r(1'b0), .do_w(1'b0), .do_x(1'b1),
       .fault(pmp_fetch_fault)
     );
     three_sipp_es_pmp #(.NPMP(NPMP)) u_pmp_ls (    // load/store check (post-address)
       .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
-      .addr(ls_addr), .priv_m(data_m), .mmwp(mmwp_w), .mml(mml_w),
+      .addr(ls_chk), .priv_m(data_m), .mmwp(mmwp_w), .mml(mml_w),
       .do_r(ls_re), .do_w(ls_we), .do_x(1'b0),
       .fault(pmp_data_fault)
     );
-    assign acc_fetch_fault = fx_valid && pmp_fetch_fault;
-    assign acc_load_fault  = fx_valid && ls_re && !ls_we && pmp_data_fault;
-    assign acc_store_fault = fx_valid && ls_we && pmp_data_fault;
+    assign acc_fetch_fault = ex_v && (pmp_fetch_fault || (pmp_b2 && ff_q));
+    assign acc_load_fault  = ex_v && ls_re && !ls_we && (pmp_data_fault || (pmp_b2 && df_q));
+    assign acc_store_fault = ex_v && ls_we && (pmp_data_fault || (pmp_b2 && df_q));
   end else begin : g_nopmp
+    assign pmp_stall       = 1'b0;
     assign acc_fetch_fault = 1'b0;
     assign acc_load_fault  = 1'b0;
     assign acc_store_fault = 1'b0;
@@ -648,13 +717,21 @@ module three_sipp_es_core
   function automatic logic slot_load  (input [XLEN-1:0] d1); slot_load  = d1[0]; endfunction
   function automatic logic slot_action(input [XLEN-1:0] d1); slot_action= d1[12]; endfunction
 
+  // base + offs == k, without computing the sum: bit i matches when a^b^k equals the
+  // carry that a, b and k imply from bit i-1 (one 6-input function per bit).
+  function automatic logic sum_eq(input [XLEN-1:0] a, input [XLEN-1:0] b, input [XLEN-1:0] k);
+    logic [XLEN-1:0] c;
+    c      = {(a[XLEN-2:0] & b[XLEN-2:0]) | ((a[XLEN-2:0] | b[XLEN-2:0]) & ~k[XLEN-2:0]), 1'b0};
+    sum_eq = ((a ^ b ^ k) == c);
+  endfunction
+
   // ---- combinational match over both slots (equal-match only) --------------
   // chk_valid gates on a real X-stage instruction that is NOT already frozen,
   // architecturally trapping, or in/entering debug. Execute matches fx_pc;
   // load/store matches the data address alu_y.
-  wire trig_chk_valid = fx_valid && !ex_freeze && !dbg_mode;
-  wire trig_mem_re    = fx_valid && d_mem_re;
-  wire trig_mem_we    = fx_valid && d_mem_we;
+  wire trig_chk_valid = ex_v && !ex_freeze && !dbg_mode;
+  wire trig_mem_re    = ls_re;
+  wire trig_mem_we    = ls_we;
 
   logic            trig_exec, trig_ldst, trig_action_w;
   logic [XLEN-1:0] trig_tval_w;
@@ -674,7 +751,7 @@ module three_sipp_es_core
         // load/store (address) match
         if (((slot_load(tdata1[tg])  && trig_mem_re) ||
              (slot_store(tdata1[tg]) && trig_mem_we)) &&
-            (ea == tdata2[tg])) begin
+            sum_eq(op1, ea_offs, tdata2[tg])) begin
           if (!trig_exec && !trig_ldst) begin
             trig_ldst = 1'b1; trig_action_w = slot_action(tdata1[tg]); trig_tval_w = ea;
           end
@@ -685,7 +762,7 @@ module three_sipp_es_core
   end
 
   wire trig_fire     = trig_exec || trig_ldst;
-  wire trig_to_debug = trig_fire &&  trig_action_w;   // action=1 -> enter debug
+  assign trig_to_debug = trig_fire && trig_action_w; // action=1 -> enter debug
   wire trig_to_exc   = trig_fire && !trig_action_w;   // action=0 -> breakpoint exc
 
   // ---- traps ---------------------------------------------------------------
@@ -697,7 +774,7 @@ module three_sipp_es_core
   // handled by the debug FSM (never becomes an architectural trap). A trigger
   // with action=0 (trig_to_exc) raises a breakpoint exception, folded in here.
   wire illegal_all = illegal_eff | priv_fault;
-  wire arch_trap = fx_valid && (illegal_all | d_is_ecall |
+  wire arch_trap = ex_v && (illegal_all | d_is_ecall |
                                 (d_is_ebreak & ~dcsr_ebreakm) | acc_fault);
   wire ex_trap = (arch_trap || trig_to_exc) && !trig_to_debug;
   wire [3:0] ex_cause = acc_fetch_fault ? 4'd1  :                    // instr access-fault
@@ -715,13 +792,19 @@ module three_sipp_es_core
   logic [XLEN-1:0] mtvec_w, mepc_w;
   wire             irq_req;
   wire [3:0]       irq_cause;
-  // take an interrupt on a simple committing instruction (mepc = next sequential).
-  // Debug takes priority — no interrupts while halting/halted. URET is a return
-  // instruction: don't preempt it (mirrors the d_is_mret exclusion).
-  wire take_irq = fx_valid && !ex_freeze && irq_req && !ex_trap && !dbg_freeze &&
-                  !d_is_mret && !is_uret &&
-                  !d_is_csr && !d_is_jal && !d_is_jalr && !d_is_branch;
-  wire [XLEN-1:0] irq_epc = fx_pc + {29'd0, fx_len};
+  // Take an interrupt on any committing instruction except CSR accesses and trap
+  // returns (they change the interrupt state) and FENCE.I (it redirects by itself).
+  // Branches and jumps are included: a loop such as "1: j 1b" must stay
+  // interruptible. mepc = the instruction's architectural successor. Debug entry has
+  // priority.
+  wire take_irq = ex_v && !ex_freeze && irq_req && !ex_trap && !to_debug_now && !dbg_freeze &&
+                  !is_fencei && !d_is_mret && !is_uret && !d_is_csr;
+  wire [XLEN-1:0] seq_nx = fx_pc + {29'd0, fx_len};
+  wire [XLEN-1:0] jalr_t = {ea[XLEN-1:1], 1'b0};
+  wire [XLEN-1:0] btgt   = fx_pc + (d_is_jal ? imm_j : imm_b);
+  wire            br_actual_taken = d_is_jal || (d_is_branch && br_taken);
+  wire [XLEN-1:0] br_actual_next  = br_actual_taken ? btgt : seq_nx;
+  wire [XLEN-1:0] x_next_pc       = d_is_jalr ? jalr_t : br_actual_next;
 
   // ---- N-extension: delegate-to-U decision ---------------------------------
   // A synchronous exception taken in U-mode is delivered to U iff its cause bit
@@ -735,7 +818,7 @@ module three_sipp_es_core
 
   // the effective CSR write-enable (normal committing CSR instr, or debug write)
   wire csr_we_eff   = dbg_mode ? dbg_csr_we
-                              : (fx_valid && csr_do_write && !ex_trap && !ex_freeze);
+                              : (ex_v && csr_do_write && !ex_trap && !ex_freeze);
   // trigger CSR writes are handled by the local trigger file; route the
   // write there when the target is a trigger CSR, and keep it off the shared CSR.
   wire trig_csr_we = csr_we_eff && is_trig_csr;
@@ -782,6 +865,20 @@ module three_sipp_es_core
     end
   end
 
+  // Trap entry is decided in X and recorded one cycle later, in the cycle that
+  // flushes the pipeline anyway (rdr_q), so the CSR file sees only registers.
+  logic            tq_m, tq_u, tq_irq;
+  logic [3:0]      tq_cause;
+  logic [XLEN-1:0] tq_epc, tq_tval;
+  always_ff @(posedge clk) begin
+    if (rst) begin tq_m <= 1'b0; tq_u <= 1'b0; end
+    else     begin tq_m <= m_trap_set; tq_u <= deleg_trap; end
+    tq_irq   <= take_irq;
+    tq_cause <= ex_trap ? ex_cause : irq_cause;
+    tq_epc   <= ex_trap ? fx_pc    : x_next_pc;
+    tq_tval  <= ex_trap ? ex_tval  : '0;
+  end
+
   // ---- N-extension architectural state: write + delegated-trap + URET -------
   generate if (USERTRAPS) begin : g_ntrap
     always_ff @(posedge clk) begin
@@ -790,13 +887,13 @@ module three_sipp_es_core
         medeleg_r<='0; uie_r<='0; uip_r<='0; ustatus_uie<=1'b0; ustatus_upie<=1'b0;
       end else begin
         // priority: a delegated trap / URET this cycle over a software CSR write
-        if (deleg_trap) begin
-          uepc_r       <= fx_pc;
-          ucause_r     <= {28'b0, ex_cause};
-          utval_r      <= ex_tval;
+        if (tq_u) begin
+          uepc_r       <= tq_epc;
+          ucause_r     <= {28'b0, tq_cause};
+          utval_r      <= tq_tval;
           ustatus_upie <= ustatus_uie;   // save UIE
           ustatus_uie  <= 1'b0;          // disable U interrupts in handler
-        end else if (fx_valid && is_uret && !ex_freeze) begin
+        end else if (ex_v && is_uret && !ex_freeze) begin
           ustatus_uie  <= ustatus_upie;  // restore UIE
           ustatus_upie <= 1'b1;
         end else if (ucsr_we) begin
@@ -823,6 +920,10 @@ module three_sipp_es_core
     end
   end endgenerate
 
+  // Counted when the instruction leaves X (it can no longer trap), so a CSR read of
+  // minstret sees exactly the older instructions. A trapping instruction does not
+  // retire.
+  wire x_retire = ex_v && !ex_freeze && !to_debug_now && !ex_trap;
   three_sipp_es_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<2)|(1<<1)|(1<<0)),  // RV32IMAC + Zbb (B)
                 .U_MODE(SECURE), .PMP_REGIONS(SECURE ? NPMP : 0)) u_csr (   // secure opt
     .clk(clk), .rst(rst),
@@ -832,48 +933,75 @@ module three_sipp_es_core
     .priv_o(cur_priv), .fetch_m_o(fetch_m), .data_m_o(data_m), .mmwp_o(mmwp_w), .mml_o(mml_w),
     .pmpcfg_o(pmpcfg_w), .pmpaddr_o(pmpaddr_w),
     // delegated-to-U exceptions are handled by the local N block, not the M CSR
-    .trap_set(m_trap_set),
-    .trap_cause(ex_trap ? ex_cause : irq_cause),
-    .trap_interrupt(take_irq),
-    .trap_epc(ex_trap ? fx_pc : irq_epc), .trap_tval(ex_tval),
-    .mret(fx_valid && d_is_mret && !mret_priv_fault && !ex_freeze), .retire(xw_valid && !mem_beat_stall),
+    .trap_set(tq_m), .trap_cause(tq_cause), .trap_interrupt(tq_irq),
+    .trap_epc(tq_epc), .trap_tval(tq_tval),
+    .mret(ex_v && d_is_mret && !mret_priv_fault && !ex_freeze), .retire(x_retire),
+    .ev_branch(x_retire && d_is_branch), .ev_brtaken(x_retire && d_is_branch && br_taken),
+    .ev_load(x_retire && ls_re), .ev_store(x_retire && ls_we),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(irq_ext),
     .irq_req(irq_req), .irq_cause(irq_cause),
     .mtvec_o(mtvec_w), .mepc_o(mepc_w)
   );
 
   // ---- redirect ------------------------------------------------------------
-  wire [XLEN-1:0] jalr_t = (op1 + id_imm) & ~32'd1;
-  wire [XLEN-1:0] btgt   = fx_pc + id_imm;
-  wire [XLEN-1:0] seq_nx = fx_pc + {29'd0, fx_len};
-  // actual vs predicted next-PC for the branch/jal in X
-  wire            br_actual_taken = d_is_jal || (d_is_branch && br_taken);
-  wire [XLEN-1:0] br_actual_next  = br_actual_taken ? btgt : seq_nx;
-  wire [XLEN-1:0] pred_next       = fx_pred_taken ? fx_pred_target : seq_nx;
-  wire            mispredict = BPRED && (d_is_branch || d_is_jal) &&
-                               (br_actual_next != pred_next);
+  wire            pred_tgt_ok     = (fx_pred_target == btgt);
+  // Fetch followed fx_pred_target if predicted taken, seq_nx otherwise. An ordinary
+  // instruction can carry a stale BTB prediction after code was modified (FENCE.I);
+  // it has to be corrected as well.
+  wire            is_cti          = d_is_branch | d_is_jal | d_is_jalr;
+  wire            br_mispredict   = br_actual_taken ? !(fx_pred_taken && pred_tgt_ok)
+                                                    : fx_pred_taken;
   always_comb begin
     redirect = 1'b0; redirect_target = '0;
-    if (fx_valid && !ex_freeze) begin
+    if (ex_v && !ex_freeze) begin
       // delegated-to-U exceptions vector to utvec; non-delegated to mtvec.
-      if      (ex_trap)                 begin redirect=1; redirect_target = deleg_trap ? utvec_r : mtvec_w; end
-      else if (is_uret)                 begin redirect=1; redirect_target=uepc_r; end
-      else if (d_is_mret)               begin redirect=1; redirect_target=mepc_w; end
-      else if (d_is_jalr) begin  // RAS-predicted returns: flush only on misprediction
-        redirect = BPRED ? (jalr_t != (fx_pred_taken ? fx_pred_target : seq_nx)) : 1'b1;
-        redirect_target = jalr_t;
+      if      (ex_trap)    begin redirect=1; redirect_target = deleg_trap ? utvec_r : mtvec_w; end
+      else if (take_irq)   begin redirect=1; redirect_target=mtvec_w; end
+      else if (is_uret)    begin redirect=1; redirect_target=uepc_r; end
+      else if (d_is_mret)  begin redirect=1; redirect_target=mepc_w; end
+      else if (d_is_jalr)  begin
+        redirect = !fx_pred_taken || (fx_pred_target != jalr_t); redirect_target = jalr_t;
       end
       else if (d_is_jal || d_is_branch) begin
-        // predicted control flow: with BPRED, flush only on misprediction; else
-        // (static) redirect whenever actually taken. Target is the resolved next-PC.
-        redirect        = BPRED ? mispredict : br_actual_taken;
-        redirect_target = br_actual_next;
+        redirect = br_mispredict; redirect_target = br_actual_next;
       end
-      else if (is_fencei) begin
-        redirect        = 1'b1;
-        redirect_target = seq_nx;
+      else if (is_fencei)  begin redirect=1; redirect_target=seq_nx; end
+      else if (fx_pred_taken) begin redirect=1; redirect_target=seq_nx; end
+    end
+  end
+
+  // Applied from a register: this cuts compare -> next PC -> memory address in two.
+  // ex_v squashes the instruction that entered X meanwhile, so nothing on the wrong
+  // path has a side effect.
+  always_ff @(posedge clk) begin
+    if (rst) rdr_q <= 1'b0;
+    else     rdr_q <= redirect || to_debug_now;   // debug entry: refetch point = this instruction
+    rdr_tgt_q <= to_debug_now ? fx_pc : redirect_target;
+  end
+
+  // ---- return address stack maintenance --------------------------------------
+  wire x_rd_link  = (rd  == 5'd1) || (rd  == 5'd5);
+  wire x_rs1_link = (rs1 == 5'd1) || (rs1 == 5'd5);
+  wire x_is_ret   = d_is_jalr && x_rs1_link && !x_rd_link;
+  wire x_is_call  = (d_is_jal || d_is_jalr) && x_rd_link;
+  wire x_go       = ex_v && !ex_freeze && !ex_trap && !to_debug_now;
+  wire [RAS_PW-1:0] ras_ptr_m2 = ras_ptr - 3'd2;
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      ras_ptr <= '0; ras_cnt <= '0; ras_valid <= 1'b0; ras_top <= '0;
+    end else if (BPRED && x_go) begin
+      if (x_is_call) begin
+        ras[ras_ptr] <= seq_nx[XLEN-1:1];
+        ras_top      <= seq_nx[XLEN-1:1];
+        ras_ptr      <= ras_ptr + 1'b1;
+        ras_valid    <= 1'b1;
+        if (ras_cnt != RAS_N) ras_cnt <= ras_cnt + 1'b1;
+      end else if (x_is_ret && ras_valid) begin
+        ras_top   <= ras[ras_ptr_m2];
+        ras_ptr   <= ras_ptr - 1'b1;
+        ras_cnt   <= ras_cnt - 1'b1;
+        ras_valid <= (ras_cnt > 1);
       end
-      else if (take_irq)                begin redirect=1; redirect_target=mtvec_w; end
     end
   end
 
@@ -881,62 +1009,79 @@ module three_sipp_es_core
   // Registered: the predictor tables are written one cycle after the branch
   // resolves, which takes their logic off the trap-decision path.  Only
   // prediction timing changes; X still checks every prediction.
-  logic bp_upd_cond;
   always_ff @(posedge clk) begin
-    bp_upd_en     <= !rst && fx_valid && !ex_freeze && !ex_trap && (d_is_branch || d_is_jal);
+    bp_upd_en     <= !rst && x_go && is_cti;
     bp_upd_cond   <= d_is_branch;
-    bp_upd_taken  <= br_actual_taken;
+    bp_upd_taken  <= d_is_jalr || br_actual_taken;
+    bp_upd_ret    <= x_is_ret;
     bp_upd_pc     <= fx_pc;
-    bp_upd_target <= btgt;                // branch/jal are PC-relative
-    bp_upd_isjal  <= d_is_jal;
+    bp_upd_target <= d_is_jalr ? jalr_t : btgt;
     bp_upd_ghist  <= fx_ghist;
+    bp_upd_ctr    <= fx_ctr;
   end
 
   // ---- branch-predictor state update (BHT gshare + BTB + GHR) --------------
   generate if (BPRED) begin : g_bpred
-    wire [BHT_BITS-1:0] bht_wr_idx = bp_upd_pc[BHT_BITS:1] ^ bp_upd_ghist[BHT_BITS-1:0];
-    wire [BTB_BITS-1:0] btb_wr_idx = bp_upd_pc[BTB_BITS:1];
-    wire [BTB_TAGW-1:0] btb_wr_tag = bp_upd_pc[XLEN-1:BTB_BITS+1];
+    wire [BHT_BITS-1:0] bht_wr_idx = bp_upd_pc[BHT_BITS:1] ^ BHT_BITS'(bp_upd_ghist);
+    wire [BTB_BITS-1:0] btb_wr_idx = btb_idx(bp_upd_pc);
+    wire [1:0] ctr_n = bp_upd_taken ? ((bp_upd_ctr == 2'b11) ? 2'b11 : bp_upd_ctr + 2'b01)
+                                    : ((bp_upd_ctr == 2'b00) ? 2'b00 : bp_upd_ctr - 2'b01);
+    // Counters start weakly not-taken; a wrong start value only costs cycles.
     integer bi;
+    initial for (bi = 0; bi < BHT_ENTRIES; bi = bi + 1) bht[bi] = 2'b01;
     always_ff @(posedge clk) begin
+      if (bp_upd_en && bp_upd_cond) bht[bht_wr_idx] <= ctr_n;
+      if (bp_upd_en && bp_upd_taken) begin
+        btb_tag[btb_wr_idx] <= btb_tagf(bp_upd_pc);
+        btb_tgt[btb_wr_idx] <= bp_upd_target[XLEN-1:1];
+        btb_typ[btb_wr_idx] <= bp_upd_ret ? BT_RET : bp_upd_cond ? BT_BRANCH : BT_JUMP;
+      end
       if (rst) begin
-        ghist <= '0;
-        for (bi = 0; bi < BHT_ENTRIES; bi = bi + 1) bht[bi] = 2'b01;       // weakly N-T (blocking: Verilator 5.020 BLKLOOPINIT)
-        for (bi = 0; bi < BTB_ENTRIES; bi = bi + 1) btb_valid[bi] = 1'b0;
+        ghist <= '0; btb_valid <= '0;
       end else if (bp_upd_en) begin
-        if (bp_upd_cond) begin   // conditional: train the 2-bit counter + history
-          if (bp_upd_taken) bht[bht_wr_idx] <= (bht[bht_wr_idx]==2'b11) ? 2'b11 : bht[bht_wr_idx]+2'b01;
-          else              bht[bht_wr_idx] <= (bht[bht_wr_idx]==2'b00) ? 2'b00 : bht[bht_wr_idx]-2'b01;
-          ghist <= {ghist[GHR_BITS-2:0], bp_upd_taken};
-        end
-        if (bp_upd_taken) begin  // install/refresh the target on a taken control-flow instr
-          btb_valid[btb_wr_idx] <= 1'b1;
-          btb_tag  [btb_wr_idx] <= btb_wr_tag;
-          btb_tgt  [btb_wr_idx] <= bp_upd_target;
-          btb_isjal[btb_wr_idx] <= bp_upd_isjal;
-        end
+        if (bp_upd_cond)  ghist <= {ghist[GHR_BITS-2:0], bp_upd_taken};
+        if (bp_upd_taken) btb_valid[btb_wr_idx] <= 1'b1;
       end
     end
+  end else begin : g_no_bpred
+    assign btb_valid = '0;
+    assign ghist = '0;
   end endgenerate
 
   // ---- X result (non-mem) + store data/be ----------------------------------
   logic [XLEN-1:0] x_result;
   always_comb unique case (d_wb_sel)
-    WB_PC4 : x_result = fx_pc + {29'd0, fx_len};   // link = PC + (2 or 4)
+    WB_PC4 : x_result = seq_nx;                    // link = PC + (2 or 4)
     WB_CSR : x_result = csr_rd_eff;
-    WB_MD  : x_result = md_result;
+    WB_MD  : x_result = md_have ? md_keep : md_result;
     default: x_result = alu_y;
   endcase
 
-  wire [1:0] st_off = alu_y[1:0];
-  wire [3:0] x_be = !d_mem_we ? 4'b0000 :
-                    (d_mem_width==2'd0) ? (4'b0001 << st_off) :
-                    (d_mem_width==2'd1) ? (st_off[1] ? 4'b1100 : 4'b0011) : 4'b1111;
-  wire [XLEN-1:0] x_store = (d_mem_width==2'd0) ? {4{op2[7:0]}} :
-                           (d_mem_width==2'd1) ? {2{op2[15:0]}} : op2;
+  // ---- data-memory address phase ---------------------------------------------
+  // LR/SC reservation (single hart), resolved here so SC knows before it writes.
+  logic            resv_valid;
+  logic [XLEN-1:2] resv_addr;
+  wire       sc_ok     = resv_valid && (resv_addr == op1[XLEN-1:2]);
+  wire       x_mem_go  = x_go;
+  wire       x_re      = d_mem_re || (amo_valid && !is_sc);
+  wire       x_we      = d_mem_we || (amo_valid && is_sc && sc_ok);
+  wire [1:0] st_off    = ea[1:0];
+  wire [3:0] x_be      = !d_mem_we ? 4'b0000 : (d_mem_width==2'd0) ? 4'b0001 :
+                         (d_mem_width==2'd1) ? 4'b0011 : 4'b1111;      // unshifted
+  wire [3:0] x_lane    = is_amo ? 4'b1111 : (x_be << st_off);
+  wire [XLEN-1:0] x_wdata = op2 << {st_off & {2{!is_amo}}, 3'b000};
 
-  // EBREAK-to-debug is squashed (converted to a halt, never advances to W)
-  wire x_commit = fx_valid && !md_stall && !ebreak_to_debug;
+  always_ff @(posedge clk) begin
+    if (rst) resv_valid <= 1'b0;
+    else if (x_mem_go) begin
+      if (amo_valid && is_lr)            resv_valid <= 1'b1;
+      else if (amo_valid || d_mem_we)    resv_valid <= 1'b0;
+      if (amo_valid && is_lr) resv_addr <= op1[XLEN-1:2];
+    end
+  end
+
+  // An instruction that enters debug mode is squashed (never advances to W)
+  wire x_commit = ex_v && !x_stall && !to_debug_now;
 
   // ==========================================================================
   // X/W register
@@ -949,10 +1094,10 @@ module three_sipp_es_core
       xw_valid        <= x_commit;
       xw_pc           <= fx_pc;
       xw_instr        <= fx_instr;
-      xw_result       <= x_result;
-      xw_store_data   <= x_store;
+      xw_result       <= (d_mem_re || d_mem_we || amo_valid) ? ea : x_result;
+      xw_store_data   <= op2;
       xw_be           <= x_be;
-      xw_addr_lo      <= alu_y[1:0];
+      xw_addr_lo      <= ea[1:0];
       xw_rd           <= rd;
       xw_reg_we       <= (d_reg_we || amo_valid) && !ex_trap;   // AMO/LR/SC write rd
       xw_mem_re       <= d_mem_re && !ex_trap;
@@ -964,31 +1109,25 @@ module three_sipp_es_core
       xw_is_sc        <= is_sc;
       xw_is_amo_rmw   <= is_amo_rmw;
       xw_amo_f5       <= amo_f5;
-      xw_amo_addr     <= op1;   // AMO address = rs1
-      xw_amo_b        <= op2;   // AMO operand/SC data = rs2
+      xw_sc_ok        <= sc_ok;
+      xw_is_mul       <= x_is_mul && !ex_trap;
+      xw_mul_hi       <= (funct3[1:0] != 2'b00);
     end
   end
 
   // ==========================================================================
   // W stage — memory + writeback
   // ==========================================================================
-  // raw store magnitude recovered from the (replicated) store data, placed in an
-  // 8-byte window at the byte offset — low word on beat0, high word on beat2.
-  wire [31:0] st_raw = (xw_mem_width==2'd0) ? {24'b0, xw_store_data[7:0]} :
-                       (xw_mem_width==2'd1) ? {16'b0, xw_store_data[15:0]} :
-                                              xw_store_data;
-  wire [63:0] st_win = {32'b0, st_raw} << {xw_addr_lo, 3'b000};
-  wire [7:0]  be_win = (((xw_mem_width==2'd0)?8'h01:
-                         (xw_mem_width==2'd1)?8'h03:8'h0F)) << xw_addr_lo;
+  // second word of a misaligned store: the bytes shifted out of the first one
+  wire [63:0] st_win = {32'b0, xw_store_data} << {xw_addr_lo, 3'b000};
+  wire [7:0]  be_win = {4'b0, xw_be} << xw_addr_lo;
 
-  assign dmem_addr  = amo_here ? amo_addr_al
-                               : {xw_result[XLEN-1:2], 2'b00} + (beat2 ? 32'd4 : 32'd0);
-  assign dmem_re    = (xw_valid && xw_mem_re) || amo_do_load;
-  assign dmem_we    = (xw_valid && xw_mem_we) || amo_do_store;
-  assign dmem_be    = amo_here ? 4'b1111 : (beat2 ? be_win[7:4] : be_win[3:0]);
-  assign dmem_wdata = amo_rmw_b2              ? amo_res     // AMO<op>: op(old,rs2)
-                    : (amo_here && xw_is_sc)  ? xw_amo_b    // SC: store rs2
-                    : (beat2 ? st_win[63:32] : st_win[31:0]);
+  assign dmem_addr  = mem_beat_stall ? {xw_result[XLEN-1:2] + (amo_rmw ? 30'd0 : 30'd1), 2'b00}
+                                     : {ea[XLEN-1:2], 2'b00};
+  assign dmem_re    = mem_beat_stall ? (mis_b0 && xw_mem_re) : (x_mem_go && x_re);
+  assign dmem_we    = mem_beat_stall ? ((mis_b0 && xw_mem_we) || amo_store) : (x_mem_go && x_we);
+  assign dmem_be    = mem_beat_stall ? (amo_rmw ? 4'b1111 : be_win[7:4]) : x_lane;
+  assign dmem_wdata = mem_beat_stall ? (amo_rmw ? amo_res : st_win[63:32]) : x_wdata;
 
   assign wb_value = w_wb;                 // (also forwarded into X)
   assign rf_we    = xw_valid && xw_reg_we && (xw_rd != 5'd0) && !mem_beat_stall;
@@ -1007,6 +1146,7 @@ module three_sipp_es_core
       dbg_mode<=1'b0; halt_req<=1'b0; step_active<=1'b0;
       dpc<='0; dscratch0<='0; dcsr_ebreakm<=1'b0; dcsr_step<=1'b0; dcsr_cause<=3'd0;
       dbg_ar_busy<=1'b0; dbg_ar_done<=1'b0; dpc_cap_valid<=1'b0; dpc_cap<='0;
+      dbg_trig_cause<=1'b0;
     end else begin
       dbg_ar_done <= 1'b0;
       // abstract Access-Register servicing (while halted)
@@ -1026,7 +1166,8 @@ module three_sipp_es_core
       // frozen combinationally via dbg_freeze this same cycle.
       if (!dbg_mode) begin
         if (dbg_haltreq)     halt_req <= 1'b1;
-        if (ebreak_to_debug) begin halt_req<=1'b1; dpc_cap<=fx_pc; dpc_cap_valid<=1'b1; end
+        // ebreak or trigger (action=1): the matched instruction does not execute
+        if (to_debug_now) begin halt_req<=1'b1; dpc_cap<=fx_pc; dpc_cap_valid<=1'b1; dbg_trig_cause<=trig_to_debug; end
         if (step_halt_now)   halt_req <= 1'b1;
       end
 
@@ -1035,7 +1176,7 @@ module three_sipp_es_core
         dbg_mode      <= 1'b1;
         halt_req      <= 1'b0;
         dpc           <= dpc_cap_valid ? dpc_cap : pc;
-        dcsr_cause    <= dpc_cap_valid ? 3'd1 : (step_active ? 3'd4 : 3'd3);
+        dcsr_cause    <= dpc_cap_valid ? (dbg_trig_cause ? 3'd2 : 3'd1) : (step_active ? 3'd4 : 3'd3);
         step_active   <= 1'b0;
         dpc_cap_valid <= 1'b0;
       end
@@ -1055,29 +1196,30 @@ module three_sipp_es_core
   logic [4:0]      xw_rs1, xw_rs2;
   logic [XLEN-1:0] xw_rs1v, xw_rs2v, xw_pcw, xw_memaddr;
   logic            xw_trap, xw_entry, xw_uses_rs2;
-  logic [1:0]      xw_mwidth;
+  logic [1:0]      xw_mwidth, xw_mode;
   logic [63:0]     rvfi_order_r;
   logic            rvfi_intr_r;
 
   // next PC of the X-stage instruction (== pc_rdata of the next retire)
   // architectural next-PC (independent of whether prediction avoided a flush)
-  wire [XLEN-1:0] x_pc_wdata = (d_is_branch || d_is_jal) ? br_actual_next
+  wire [XLEN-1:0] x_pc_wdata = take_irq ? mtvec_w : (d_is_branch || d_is_jal) ? br_actual_next
                              : d_is_jalr ? jalr_t
-                             : redirect ? redirect_target : (fx_pc + {29'd0, fx_len});
+                             : redirect ? redirect_target : seq_nx;
 
   always_ff @(posedge clk) begin
     if (rst) begin
       rvfi_order_r <= 64'd0; rvfi_intr_r <= 1'b0;
     end else begin
-      if (x_commit) begin
+      if (x_commit && !mem_beat_stall) begin
+        xw_mode    <= cur_priv;
         xw_rs1     <= rs1;        xw_rs2  <= d_uses_rs2 ? rs2 : 5'd0;
         xw_rs1v    <= op1;        xw_rs2v <= d_uses_rs2 ? op2 : 32'd0;
         xw_pcw     <= x_pc_wdata; xw_trap <= ex_trap;
         xw_entry   <= ex_trap || take_irq;
-        xw_memaddr <= alu_y;      xw_mwidth <= d_mem_width;
+        xw_memaddr <= ea;         xw_mwidth <= d_mem_width;
         xw_uses_rs2<= d_uses_rs2;
       end
-      if (xw_valid) begin
+      if (retire_valid) begin
         rvfi_order_r <= rvfi_order_r + 64'd1;
         rvfi_intr_r  <= xw_entry;   // next retire is the trap/IRQ handler's first
       end
@@ -1088,13 +1230,13 @@ module three_sipp_es_core
   wire [3:0] rmask = (xw_mwidth==2'd0) ? (4'b0001 << xw_addr_lo) :
                      (xw_mwidth==2'd1) ? (xw_addr_lo[1] ? 4'b1100 : 4'b0011) : 4'b1111;
 
-  assign rvfi_valid     = xw_valid;
+  assign rvfi_valid     = retire_valid;
   assign rvfi_order     = rvfi_order_r;
   assign rvfi_insn      = xw_instr;
   assign rvfi_trap      = xw_trap;
   assign rvfi_halt      = 1'b0;
   assign rvfi_intr      = rvfi_intr_r;
-  assign rvfi_mode      = 2'b11;
+  assign rvfi_mode      = xw_mode;
   assign rvfi_ixl       = 2'b01;
   assign rvfi_rs1_addr  = xw_rs1;
   assign rvfi_rs2_addr  = xw_rs2;
@@ -1106,8 +1248,8 @@ module three_sipp_es_core
   assign rvfi_pc_wdata  = xw_pcw;
   assign rvfi_mem_addr  = {xw_memaddr[XLEN-1:2], 2'b00};
   assign rvfi_mem_rmask = xw_mem_re ? rmask  : 4'd0;
-  assign rvfi_mem_wmask = xw_mem_we ? xw_be  : 4'd0;
+  assign rvfi_mem_wmask = xw_mem_we ? be_win[3:0] : 4'd0;
   assign rvfi_mem_rdata = dmem_rdata;
-  assign rvfi_mem_wdata = xw_store_data;
+  assign rvfi_mem_wdata = st_win[31:0];
 `endif
 endmodule

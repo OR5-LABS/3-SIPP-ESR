@@ -2,7 +2,7 @@
 
 **3-SIPP-ESR** is a compact, high-performance **3-stage pipelined RV32IMAC**
 processor core. It runs a classic in-order fetch / execute / memory-writeback
-pipeline with full result forwarding (no load-use stall) and a
+pipeline with result forwarding, synchronous-read memory ports and a
 dynamic branch predictor — giving strong per-clock throughput in a small,
 readable design.
 
@@ -15,16 +15,17 @@ cores.
 
 - **RV32IMAC** base, plus the **`B`** bit-manipulation set (`Zba`/`Zbb`/`Zbc`/`Zbs`)
   and **`Zcb`** code-size instructions, with `Zicsr`.
-- A **3-stage in-order pipeline** with full forwarding and no load-use stall.
+- A **3-stage in-order pipeline**: a load, atomic or multiply costs one extra cycle
+  only when the next instruction uses its result.
 - A **dynamic branch predictor** — gshare direction predictor + BTB + return
   address stack.
 - Optional **M/U privilege** with user-trap delegation and an **8-region PMP** (with Smepmp)
   in the `SECURE` configuration, and hardware **debug triggers** in both builds.
 - Hardware **misaligned** load/store support.
 - **RISC-V External Debug** (JTAG DTM + Debug Module).
-- An **AXI4-Lite** bus wrapper.
+- A standalone **AXI4-Lite** master bridge (not connected to the core).
 - A ready-to-run **FreeRTOS** port.
-- A deep **verification** flow: self-checking tests, golden-model
+- A **verification** flow: self-checking tests, golden-model
   co-simulation, RVFI, and a Debug-Module self-check.
 
 ## Where to start

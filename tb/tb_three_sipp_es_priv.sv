@@ -26,6 +26,14 @@ module tb_three_sipp_es_priv;
   logic [31:0] dmem_addr, dmem_wdata, dmem_rdata;
   logic        dmem_re, dmem_we;
   logic [3:0]  dmem_be;
+  // synchronous memory: register the core's address phase
+  logic [31:0] core_iaddr, core_daddr, core_dwdata;
+  logic        core_dre, core_dwe;
+  logic [3:0]  core_dbe;
+  always_ff @(posedge clk) begin
+    imem_addr <= core_iaddr; dmem_addr <= core_daddr; dmem_wdata <= core_dwdata;
+    dmem_be   <= core_dbe;   dmem_re   <= core_dre && !rst; dmem_we <= core_dwe && !rst;
+  end
 
   // instruction fetch (combinational)
   assign imem_rdata = mem[imem_addr[$clog2(IMEM_WORDS)+1:2]];
@@ -67,9 +75,9 @@ module tb_three_sipp_es_priv;
 
   three_sipp_es_core #(.SECURE(1'b1)) u_core (
     .clk(clk), .rst(rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
-    .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
-    .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
+    .imem_addr(core_iaddr), .imem_rdata(imem_rdata),
+    .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),
+    .dmem_be(core_dbe), .dmem_wdata(core_dwdata), .dmem_rdata(dmem_rdata),
     .irq_timer(1'b0), .irq_soft(1'b0), .irq_ext(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(),
     .retire_rd_we(), .retire_rd(), .retire_rd_val(),

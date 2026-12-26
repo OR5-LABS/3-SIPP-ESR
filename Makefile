@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim cosim rvfi zcb trig debug priv axi rtos rtos-suite test fpga clean help
+.PHONY: all sim cosim rvfi zcb trig trigger directed debug priv axi rtos rtos-suite test fpga clean help
 
 all: sim
 
@@ -20,6 +20,12 @@ rvfi:
 
 zcb:
 	./build.sh zcb
+
+directed:
+	./build.sh directed
+
+trigger:
+	./build.sh trigger
 
 trig:
 	./build.sh trig

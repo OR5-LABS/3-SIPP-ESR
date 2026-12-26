@@ -59,6 +59,9 @@ module three_sipp_es_soc
   output logic [4:0]        retire_rd,
   output logic [XLEN-1:0]   retire_rd_val
 );
+  wire ndmreset;
+  wire core_rst = rst | ndmreset;
+
   // memories
   logic [XLEN-1:0] imem [0:IMEM_WORDS-1];
   logic [XLEN-1:0] dram [0:DRAM_WORDS-1];
@@ -68,6 +71,20 @@ module three_sipp_es_soc
   logic [XLEN-1:0] dmem_addr, dmem_wdata, dmem_rdata;
   logic            dmem_re, dmem_we;
   logic [3:0]      dmem_be;
+  // The core issues an address one clock before the data (synchronous memory).
+  // This model registers the address phase (core_*) and then reads its arrays
+  // combinationally, which is what a block RAM does internally.
+  logic [XLEN-1:0] core_iaddr, core_daddr, core_dwdata;
+  logic            core_dre, core_dwe;
+  logic [3:0]      core_dbe;
+  always_ff @(posedge clk) begin
+    imem_addr  <= core_iaddr;
+    dmem_addr  <= core_daddr;
+    dmem_wdata <= core_dwdata;
+    dmem_be    <= core_dbe;
+    dmem_re    <= core_dre && !core_rst;
+    dmem_we    <= core_dwe && !core_rst;
+  end
 
   // ---- CLINT (timer + software interrupt) ----------------------------------
   logic [63:0] mtime, mtimecmp; logic msip;
@@ -89,7 +106,7 @@ module three_sipp_es_soc
   );
 
   // ---- debug module <-> core interface -------------------------------------
-  wire        dbg_haltreq, dbg_resumereq, dbg_halted, ndmreset;
+  wire        dbg_haltreq, dbg_resumereq, dbg_halted;
   wire        dbg_ar_valid, dbg_ar_write, dbg_ar_csr, dbg_ar_done;
   wire [11:0] dbg_ar_regno;
   wire [31:0] dbg_ar_wdata, dbg_ar_rdata;
@@ -97,13 +114,12 @@ module three_sipp_es_soc
   wire [31:0] dm_mem_addr, dm_mem_wdata;
   logic [31:0] dm_mem_rdata;
   logic        dm_mem_ready;
-  wire core_rst = rst | ndmreset;
 
   three_sipp_es_core #(.SECURE(SECURE)) u_core (
     .clk(clk), .rst(core_rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
-    .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
-    .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
+    .imem_addr(core_iaddr), .imem_rdata(imem_rdata),
+    .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),
+    .dmem_be(core_dbe), .dmem_wdata(core_dwdata), .dmem_rdata(dmem_rdata),
     .irq_timer(irq_timer_w), .irq_soft(irq_soft_w), .irq_ext(1'b0),
     .retire_valid(retire_valid), .retire_pc(retire_pc),
     .retire_instr(retire_instr), .retire_rd_we(retire_rd_we),

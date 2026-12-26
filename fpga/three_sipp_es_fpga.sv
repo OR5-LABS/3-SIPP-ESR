@@ -1,9 +1,13 @@
 // ============================================================================
 // three_sipp_es_fpga.sv — Synthesizable FPGA SoC for 3-SIPP-ESR (RV32IMC, 3-stage).
 //
-// Same board-independent SoC pattern as three_sipp_es_fpga, minus the debug module
-// (3-SIPP-ESR has no DM yet). Unified distributed-RAM (async read, $readmemh init)
-// + reused three_sipp_es_uart + LEDs + minimal CLINT + tohost.
+// Board-independent minimal SoC: the core, a unified dual-port block RAM
+// ($readmemh init), UART, LEDs, a minimal CLINT and tohost. The JTAG Debug Module
+// is not instantiated here (the debug pins are tied off).
+//
+// The core presents an address one clock before the data, so the block RAM is
+// clocked on the same rising edge as everything else. Peripherals see the
+// registered address phase.
 //
 // Address map:
 //   0x0000_0000.. : RAM (MEM_WORDS words)   0x1000_0000 : UART
@@ -22,7 +26,6 @@ module three_sipp_es_fpga
   parameter     MEMFILE    = ""
 )(
   input  wire        clk,
-  input  wire        clk_bram,
   input  wire        rst,
   output reg  [7:0]  leds,
   output wire        serial_tx,
@@ -37,9 +40,11 @@ module three_sipp_es_fpga
 
   wire [31:0] imem_addr;
   reg  [31:0] imem_rdata;
-  wire [31:0] dmem_addr, dmem_wdata;
-  wire        dmem_re, dmem_we;
-  wire [3:0]  dmem_be;
+  wire [31:0] core_daddr, core_dwdata;      // address phase, straight from the core
+  wire        core_dre, core_dwe;
+  wire [3:0]  core_dbe;
+  reg  [31:0] dmem_addr, dmem_wdata;        // the same, registered (data phase)
+  reg         dmem_re, dmem_we;
   reg  [31:0] dmem_ram_rdata;
   logic [31:0] dmem_rdata;
 
@@ -51,8 +56,8 @@ module three_sipp_es_fpga
   three_sipp_es_core u_core (
     .clk(clk), .rst(rst),
     .imem_addr(imem_addr), .imem_rdata(imem_rdata),
-    .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
-    .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
+    .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),
+    .dmem_be(core_dbe), .dmem_wdata(core_dwdata), .dmem_rdata(dmem_rdata),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(),
     .retire_rd_we(), .retire_rd(), .retire_rd_val(),
@@ -62,8 +67,15 @@ module three_sipp_es_fpga
   );
 
   // Port A: Instruction read (BRAM)
-  always_ff @(posedge clk_bram) begin
+  always_ff @(posedge clk) begin
     imem_rdata <= mem[imem_addr[AW+1:2]];
+  end
+
+  always_ff @(posedge clk) begin
+    dmem_addr  <= core_daddr;
+    dmem_wdata <= core_dwdata;
+    dmem_re    <= core_dre && !rst;
+    dmem_we    <= core_dwe && !rst;
   end
 
   wire in_ram    = (dmem_addr < MEM_WORDS*4);
@@ -71,15 +83,16 @@ module three_sipp_es_fpga
   wire clint_sel = (dmem_addr[31:16] == 16'h0200);
   wire led_sel   = (dmem_addr == 32'h2000_1000);
   wire tohost_sel= (dmem_addr == 32'h2000_0000);
-  wire [AW-1:0] didx = dmem_addr[AW+1:2];
+  wire        core_ram = (core_daddr < MEM_WORDS*4);
+  wire [AW-1:0] didx = core_daddr[AW+1:2];
 
   // Port B: Data read & write (BRAM)
-  always_ff @(posedge clk_bram) begin
-    if (dmem_we && in_ram) begin
-      if (dmem_be[0]) mem[didx][7:0]   <= dmem_wdata[7:0];
-      if (dmem_be[1]) mem[didx][15:8]  <= dmem_wdata[15:8];
-      if (dmem_be[2]) mem[didx][23:16] <= dmem_wdata[23:16];
-      if (dmem_be[3]) mem[didx][31:24] <= dmem_wdata[31:24];
+  always_ff @(posedge clk) begin
+    if (core_dwe && core_ram && !rst) begin
+      if (core_dbe[0]) mem[didx][7:0]   <= core_dwdata[7:0];
+      if (core_dbe[1]) mem[didx][15:8]  <= core_dwdata[15:8];
+      if (core_dbe[2]) mem[didx][23:16] <= core_dwdata[23:16];
+      if (core_dbe[3]) mem[didx][31:24] <= core_dwdata[31:24];
     end
     dmem_ram_rdata <= mem[didx];
   end

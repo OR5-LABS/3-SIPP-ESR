@@ -1,9 +1,11 @@
 // ============================================================================
-// three_sipp_esr_muldiv.sv — RV32M multiply/divide unit (multi-cycle).
+// three_sipp_esr_muldiv.sv — RV32M divide/remainder unit (multi-cycle).
 //
-//   * MUL family : 1-cycle latched 64-bit product (picks hi/lo, signedness).
-//   * DIV family : iterative shift-subtract over magnitudes (32 steps) plus a
-//                  sign-fixup cycle. Implements RISC-V div-by-zero/overflow.
+// Iterative shift-subtract over magnitudes, one quotient bit per cycle, starting
+// at the dividend's top set bit (the bits above it are always 0), plus a sign
+// fix-up cycle: 4 to 35 cycles. RISC-V results for division by zero and overflow
+// fall out of the algorithm (zero) or of the magnitudes (overflow).
+// Multiplication is pipelined in the core (DSP blocks), not here.
 //
 // Handshake: pulse `start` for one cycle with op/a/b valid. `busy` stays high
 // while computing; `done` pulses for one cycle when `result` is valid.
@@ -16,140 +18,65 @@ module three_sipp_es_muldiv
   input  logic              clk,
   input  logic              rst,
   input  logic              start,
-  input  md_op_e            op,
+  input  md_op_e            op,        // MD_DIV, MD_DIVU, MD_REM or MD_REMU
   input  logic [XLEN-1:0]   a,
   input  logic [XLEN-1:0]   b,
   output logic              busy,
   output logic              done,
   output logic [XLEN-1:0]   result
 );
-  typedef enum logic [2:0] { S_IDLE, S_MUL, S_NORM, S_DIV, S_FIN } state_e;
+  typedef enum logic [1:0] { S_IDLE, S_NORM, S_DIV, S_FIN } state_e;
   state_e state;
 
-  md_op_e          op_q;
-  logic [XLEN-1:0] a_q, b_q;
+  logic            want_rem, neg_quot, neg_rem;
+  logic [4:0]      bit_idx;                       // current dividend bit (31 .. 0)
+  logic [XLEN-1:0] dividend, divisor, quotient, rem;
 
-  // ---- multiply: combinational 64-bit product on latched operands ----------
-  // Operands are explicitly extended to 64 bits BEFORE the multiply so the full
-  // product is formed (a 32x32 product needs 64-bit operands in the multiply;
-  // relying on context width mis-computes the high word — caught by multiply
-  // tests mulh/mulhsu). se_* = sign-extended, ze_* = zero-extended.
-  wire [63:0] se_a = {{32{a_q[31]}}, a_q};
-  wire [63:0] se_b = {{32{b_q[31]}}, b_q};
-  wire [63:0] ze_a = {32'b0, a_q};
-  wire [63:0] ze_b = {32'b0, b_q};
-  logic [63:0] prod;
-  always_comb begin
-    unique case (op_q)
-      MD_MUL, MD_MULH : prod = se_a * se_b;   // signed x signed
-      MD_MULHSU       : prod = se_a * ze_b;   // signed x unsigned
-      default         : prod = ze_a * ze_b;   // MULHU / MUL (unsigned)
-    endcase
-  end
-  // hoisted const part-selects
-  wire [31:0] prod_lo = prod[31:0];
-  wire [31:0] prod_hi = prod[63:32];
+  wire             is_signed = (op == MD_DIV) || (op == MD_REM);
+  wire [XLEN:0]    rem_shifted = {rem, dividend[bit_idx]};
+  wire [XLEN+1:0]  diff        = {1'b0, rem_shifted} - {2'b00, divisor};
+  wire             fits        = !diff[XLEN+1];
 
-  // ---- division working state ----------------------------------------------
-  logic [4:0]      bit_idx;       // current dividend bit (31 .. 0)
-  logic [XLEN-1:0] dividend_mag;  // |dividend|
-  logic [XLEN-1:0] divisor_mag;   // |divisor|
-  logic [XLEN-1:0] quotient_q;
-  logic [XLEN:0]   rem_q;         // 33-bit running remainder
-  logic            neg_quot, neg_rem;
-  logic            div_by_zero, div_overflow;
-  logic [XLEN-1:0] dividend_raw;
-
-  wire  [31:0]     rem_lo = rem_q[XLEN-1:0];
-  wire  [XLEN:0]   rem_shifted = {rem_lo, dividend_mag[bit_idx]};
-
-  // Early exit: quotient bits above the dividend's top set bit are always 0,
-  // so division can start there (from registered values: no new input timing path).
   logic [4:0] msb;
   always_comb begin
     msb = 5'd0;
-    for (int i = 1; i < 32; i++) if (dividend_mag[i]) msb = 5'(i);
+    for (int i = 1; i < 32; i++) if (dividend[i]) msb = 5'(i);
   end
 
   assign busy = (state != S_IDLE);
 
   always_ff @(posedge clk) begin
-    if (rst) begin
-      state  <= S_IDLE;
-      done   <= 1'b0;
-      result <= '0;
-    end else begin
-      done <= 1'b0;
-      case (state)
-        // ---------------------------------------------------------------
-        S_IDLE: if (start) begin
-          op_q <= op;
-          a_q  <= a;
-          b_q  <= b;
-          if ((op == MD_MUL) || (op == MD_MULH) ||
-              (op == MD_MULHSU) || (op == MD_MULHU)) begin
-            state <= S_MUL;
-          end else begin
-            div_by_zero  <= (b == 32'd0);
-            div_overflow <= ((op == MD_DIV || op == MD_REM) &&
-                             (a == 32'h8000_0000) && (b == 32'hFFFF_FFFF));
-            dividend_raw <= a;
-            dividend_mag <= ((op==MD_DIV || op==MD_REM) && a[31]) ? (~a + 1'b1) : a;
-            divisor_mag  <= ((op==MD_DIV || op==MD_REM) && b[31]) ? (~b + 1'b1) : b;
-            quotient_q   <= '0;
-            rem_q        <= '0;
-            neg_quot     <= (op==MD_DIV) && (a[31] ^ b[31]);
-            neg_rem      <= (op==MD_REM) && a[31];
-            state        <= S_NORM;
-          end
-        end
-        // ---------------------------------------------------------------
-        S_MUL: begin
-          result <= (op_q == MD_MUL) ? prod_lo : prod_hi;
-          done   <= 1'b1;
-          state  <= S_IDLE;
-        end
-        // ---------------------------------------------------------------
-        S_NORM: begin
-          bit_idx <= msb;
-          state   <= S_DIV;
-        end
-        // ---------------------------------------------------------------
-        S_DIV: begin
-          if (div_by_zero) begin
-            result <= (op_q == MD_DIV)  ? 32'hFFFF_FFFF :
-                      (op_q == MD_DIVU) ? 32'hFFFF_FFFF : dividend_raw;
-            done   <= 1'b1;
-            state  <= S_IDLE;
-          end else if (div_overflow) begin
-            result <= (op_q == MD_DIV) ? 32'h8000_0000 : 32'd0;
-            done   <= 1'b1;
-            state  <= S_IDLE;
-          end else begin
-            if (rem_shifted >= {1'b0, divisor_mag}) begin
-              rem_q      <= rem_shifted - {1'b0, divisor_mag};
-              quotient_q <= (quotient_q << 1) | 32'd1;
-            end else begin
-              rem_q      <= rem_shifted;
-              quotient_q <= (quotient_q << 1);
-            end
-            if (bit_idx == 5'd0) state   <= S_FIN;
-            else                 bit_idx <= bit_idx - 1'b1;
-          end
-        end
-        // ---------------------------------------------------------------
-        S_FIN: begin
-          unique case (op_q)
-            MD_DIV  : result <= neg_quot ? (~quotient_q + 1'b1) : quotient_q;
-            MD_DIVU : result <= quotient_q;
-            MD_REM  : result <= neg_rem  ? (~rem_lo + 1'b1) : rem_lo;
-            default : result <= rem_lo;        // REMU
-          endcase
-          done  <= 1'b1;
-          state <= S_IDLE;
-        end
-        default: state <= S_IDLE;
-      endcase
-    end
+    done <= 1'b0;
+    case (state)
+      S_IDLE: if (start) begin
+        want_rem <= (op == MD_REM) || (op == MD_REMU);
+        dividend <= (is_signed && a[31]) ? (~a + 1'b1) : a;
+        divisor  <= (is_signed && b[31]) ? (~b + 1'b1) : b;
+        neg_quot <= is_signed && (a[31] ^ b[31]) && (b != 32'd0);
+        neg_rem  <= is_signed && a[31];
+        // x / 0 = all ones: the subtraction always fits, but bits skipped by the
+        // early start would stay 0, so preset them.
+        quotient <= (b == 32'd0) ? '1 : '0;
+        rem      <= '0;
+        state    <= S_NORM;
+      end
+      S_NORM: begin
+        bit_idx <= msb;
+        state   <= S_DIV;
+      end
+      S_DIV: begin
+        rem      <= fits ? diff[XLEN-1:0] : rem_shifted[XLEN-1:0];
+        quotient <= {quotient[XLEN-2:0], fits};
+        bit_idx  <= bit_idx - 1'b1;
+        if (bit_idx == 5'd0) state <= S_FIN;
+      end
+      S_FIN: begin
+        result <= want_rem ? (neg_rem  ? (~rem + 1'b1)      : rem)
+                           : (neg_quot ? (~quotient + 1'b1) : quotient);
+        done   <= 1'b1;
+        state  <= S_IDLE;
+      end
+    endcase
+    if (rst) begin state <= S_IDLE; done <= 1'b0; end
   end
 endmodule

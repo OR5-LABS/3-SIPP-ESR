@@ -1,5 +1,9 @@
 # Timing Instrumentation & Response-Time Analysis: 3-SIPP-ESR Core
 
+> **Applies to an earlier revision.** This document records measurements on commit
+> `01d2a9f`, before the synchronous-memory pipeline. The same suite passes on the current
+> revision with different cycle counts.
+
 **Document Version:** 1.0  
 **Target Platform:** 3-SIPP-ESR (RV32IMAC + B, Zcb)  
 **Date:** 2026-10-18  

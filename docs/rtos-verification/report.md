@@ -1,5 +1,9 @@
 # Comprehensive FreeRTOS & Real-Time Capability Verification Report
 
+> **Applies to an earlier revision.** This document records measurements on commit
+> `01d2a9f`, before the synchronous-memory pipeline. The same suite passes on the current
+> revision with different cycle counts.
+
 **Processor:** 3-SIPP-ESR (RV32IMAC + B, Zcb; 3-stage in-order pipeline)  
 **Deliverable Document:** `docs/rtos-verification/report.md`  
 **Date:** 2026-10-18  
@@ -121,7 +125,7 @@ Based strictly on demonstrated engineering evidence:
 
 ### Approved Technical Claims
 * **"FreeRTOS-Verified RISC-V Processor Core":** Fully justified. The core passes comprehensive kernel startup, preemptive scheduling, 32-register state preservation, synchronization primitives, memory protection hooks, and stress workloads.
-* **"Deterministic Low-Latency Interrupt Handling":** Fully justified. Interrupt latency is empirically constant at 63 clock cycles, with task response jitter under 10 cycles in single-cycle memory configurations.
+* **"Low-Latency Interrupt Handling":** Interrupt latency was 63 clock cycles in all 20 samples of the test scenario, with task response jitter under 10 cycles, in single-cycle memory. "Deterministic" is not justified: a divide in progress can delay an interrupt by up to 35 cycles.
 * **"Predictable Fixed-Priority Preemptive Schedulability":** Fully justified. Demonstrates zero deadline misses under competing multi-task workloads with verified priority-inheritance mutex handling.
 
 ### Claims NOT Technically Defensible at this Stage

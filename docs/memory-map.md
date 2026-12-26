@@ -27,7 +27,7 @@ output path for the RTOS demo and bring-up firmware.
 
 ## Integrating your own map
 
-The core presents a simple valid/ready instruction-fetch and load/store
-interface; the SoC is just one way to wire it up. For a standard fabric, use the
-[AXI4-Lite bridge](bus-integration.md). Peripheral bases are parameters/localparams
+The core presents synchronous-read instruction and load/store ports without wait
+states (see [Bus Integration](bus-integration.md)); the SoC is just one way to
+wire them up. Peripheral bases are parameters/localparams
 in `three_sipp_esr_soc.sv` and can be relocated to suit your address plan.

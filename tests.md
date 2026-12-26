@@ -9,20 +9,42 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 | Test | What it checks | Result |
 | :--- | :--- | :---: |
 | `build.sh sim` | Smoke program: ALU operations, multiply/divide, branches, loads/stores, CSR access, trap handling | **PASS** |
-| `build.sh cosim` | Every retired instruction compared retire-by-retire against a golden RV32IM ISA model | **PASS** |
+| `build.sh cosim` | Smoke program (142 instructions) compared retire-by-retire against a golden RV32IM ISA model | **PASS** |
 | `build.sh rvfi` | RISC-V Formal Interface trace invariants checked over the smoke program | **PASS** |
 | `build.sh zcb` | All Zcb compressed instructions; negative control (corrupted expected value) fails with exit code 2 | **PASS** |
 | `build.sh trig` | `Sdtrig` execute-match and store-match triggers: 4 tests covering hit and miss cases | **PASS** |
-| `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step | **PASS** |
+| `build.sh trigger` | Triggers that enter Debug Mode, armed over JTAG: PC breakpoint, store watchpoint, two near-miss negative controls | **PASS** |
+| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **11/11 PASS** |
+| `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step; 60 halts at varying points of a divide loop lose no instruction | **PASS** |
 | `build.sh priv` | 24 SECURE-mode directed tests: U-mode traps, PMP load/store/AMO/fetch faults, Smepmp MML, trigger breakpoints/watchpoints, user-trap delegation, `mtvec` base mode | **24/24 PASS** |
 | `build.sh axi` | AXI4-Lite master bridge against a slave BFM, including SLVERR fault injection | **PASS** |
 | `build.sh fpga` | FPGA SoC simulation: UART startup banner and LED blink sequence | **PASS** |
 
 ---
 
+### Directed programs (`sw/directed/`)
+
+Each of these fails on the revision before the synchronous-memory pipeline.
+
+| Program | Checks |
+| :--- | :--- |
+| `md_after_misaligned` | a multiply or divide directly after a misaligned load uses the whole loaded value |
+| `wfi` | `WFI` is legal in M-mode |
+| `mepc_bit0` | `mepc[0]` always reads 0 |
+| `minstret_trap` | a trapping instruction is not counted as retired |
+| `btb_stale` | a prediction trained on a jump does not divert the instruction that replaced it (store + `FENCE.I`) |
+| `soc_idle_irq` | a timer interrupt is taken in a loop that holds only a jump or a branch, and `mepc` is that loop |
+| `soc_fencei_irq` | a timer interrupt that arrives during `FENCE.I` reaches the handler |
+| `pmp_cross` | a misaligned load or store that reaches past a permitted region faults |
+| `pmp_fetch_cross` | a 32-bit instruction whose second half is not executable faults |
+| `pmp_tor_lock` | a locked TOR entry also locks the address register below it |
+| `pmp_count` | PMP entries 8..15 do not exist and read 0 |
+
+---
+
 ## RISC-V Architectural Compliance
 
-Results of the official `riscv-arch-test` suite.
+Recorded results of the official `riscv-arch-test` suite, obtained on the revision before the synchronous-memory pipeline and not rerun since. The suite and its runner are not in this repository.
 
 | Suite | Scope | Tests | Result |
 | :--- | :--- | :---: | :---: |
@@ -44,7 +66,7 @@ Details: [`rtos/README.md`](rtos/README.md).
 | **Stage 1: Baseline Demo** | Preemptive tick progression, producer/consumer queue ordering (items 1..8), counting semaphore, CPU-bound worker preemption. Negative control: disabling the timer interrupt stalls at item 1, proving preemption is load-bearing | **PASS** |
 | **Stage 2: Smoke Suite** | Kernel init and multi-task creation, strict priority-based preemption, full register state preservation (`s0`–`s11` bit patterns preserved across context switches), queue FIFO and blocking, binary and counting semaphores, direct task notifications, `vTaskDelay` fidelity, stack high-water mark, safe heap limit rejection, 40 rapid ping-pong yields under asynchronous ticks | **PASS** |
 | **Stage 3: Interrupts** | CLINT `mtime` hardware progression, timer wake accuracy, machine software interrupt (`MSIP`, `mcause 0x80000003`) vectoring and clearing, `vTaskNotifyGiveFromISR` task unblocking, 10 rapid competing interrupts under ticks without register or stack corruption | **PASS** |
-| **Stage 4: Latency** | Cycle-accurate interrupt and scheduler latency over 20 iterations using the `mcycle` CSR. Interrupt latency: 63 cycles (min=max=63, jitter=0). Scheduler latency: 316–318 cycles (jitter=2). Results written to `rtos/timing_results.json` | **PASS** |
+| **Stage 4: Latency** | Cycle-accurate interrupt and scheduler latency over 20 iterations using the `mcycle` CSR. Interrupt latency: 63 cycles (min=max=63), on the earlier revision. Scheduler latency: 316–318 cycles (jitter=2). Results written to `rtos/timing_results.json` | **PASS** |
 | **Stage 5: Stress & RTA** | Three-task fixed-priority workload with shared priority-inheritance mutex: task 1 (period 10 ms), task 2 (period 25 ms), task 3 (continuous background). Positive run: 0 deadline misses. Negative control: injected overload reliably produces 3 deadline misses | **PASS** |
 | **Platform: MEIP** | Machine External Interrupt (`irq_ext`) is tied to ground in the SoC wrapper — no PLIC instantiated | **SKIPPED** |
 
@@ -52,7 +74,7 @@ Details: [`rtos/README.md`](rtos/README.md).
 
 ## Benchmark Results
 
-Measured on a Digilent Arty A7-100T at 20 MHz.
+Measured on a Digilent Arty A7-100T at 20 MHz, on the revision before the synchronous-memory pipeline. The current revision has not been measured on the board yet.
 
 | Benchmark | Per MHz | At 20 MHz |
 | :--- | :--- | :--- |

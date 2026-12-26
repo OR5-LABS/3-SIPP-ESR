@@ -16,19 +16,21 @@ watchpoints.
 - **`ebreak`** — with the relevant `dcsr` bit set, `ebreak` enters debug mode
   instead of trapping.
 
-The DTM/DM (`rtl/three_sipp_esr_debug.sv`) presents a standard JTAG interface, so
-OpenOCD + GDB drive it in the usual way. `build.sh debug` runs a self-check that
-halts the core, reads a computed GPR, writes a new value, resumes, and confirms
-the program continues with the debug-written value.
+The DTM/DM (`rtl/three_sipp_esr_debug.sv`) follows the 0.13 debug specification
+(no program buffer; memory access through the system bus). It is tested with a
+bit-banged JTAG testbench only; it has not been tried with OpenOCD or GDB.
+`build.sh debug` halts the core, reads and writes GPRs and memory, single-steps,
+resumes, and checks that a halt during a divide loses nothing.
 
-## Hardware triggers (`SECURE`)
+## Hardware triggers
 
-The `SECURE` build adds `mcontrol6` triggers:
+Both builds have two `mcontrol6` triggers (equal match only):
 
 - **Execute (PC-match) breakpoint** — fire when the PC matches `tdata2`.
 - **Load/store (address-match) watchpoint** — fire when a data access matches.
 
 A trigger raises a breakpoint exception (cause 3, `mtval` = the matched PC or
 address) or enters debug mode. Triggers are programmed through `tselect` /
-`tdata1` / `tdata2` and enumerated via `tinfo`. The `build.sh priv` tests cover
-both trigger kinds with near-miss negative controls.
+`tdata1` / `tdata2` and enumerated via `tinfo`. `build.sh trig` and
+`build.sh priv` cover the breakpoint exception, `build.sh trigger` covers Debug
+Mode entry over JTAG, all with near-miss negative controls.

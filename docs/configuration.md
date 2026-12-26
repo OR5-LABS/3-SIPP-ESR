@@ -17,7 +17,7 @@ Enable the secure configuration with the `SECURE` parameter of `three_sipp_es_co
 
 ## Always present
 
-- 3-stage in-order pipeline with full forwarding (no load-use stall)
+- 3-stage in-order pipeline, synchronous-read memory ports
 - RV32IMAC + `B` (Zba/Zbb/Zbs) + `Zbc` + `Zcb`
 - two `mcontrol6` debug triggers
 - gshare + BTB + RAS branch predictor
@@ -33,7 +33,9 @@ Enable the secure configuration with the `SECURE` parameter of `three_sipp_es_co
 | User mode + user-trap delegation | `SECURE` | M/U privilege; delegation follows the withdrawn `N` draft (never ratified) |
 | PMP + Smepmp | `SECURE` | 8 regions, TOR/NA4/NAPOT, `mseccfg` |
 | Debug triggers | always (both builds) | two `mcontrol6` triggers, execute + load/store match |
-| AXI4-Lite bus | instantiate `three_sipp_es_axi_lite` | optional; default SoC uses the native interface |
+| Load/multiply forwarding | `LOAD_STALL` | 1 (default): one stall cycle before an immediate use; 0: same-cycle forwarding, longer clock path |
+| Predictor | `BPRED`, `BHT_BITS`, `BTB_BITS`, `GHR_BITS` | on; 256 counters, 128 BTB entries, 4 history bits |
+| AXI4-Lite bridge | `three_sipp_es_axi_lite` | standalone block, not connected to the core (see [Bus Integration](bus-integration.md)) |
 | FreeRTOS | `rtos/` | preemptive RTOS port + demo |
 
 ## Build-driver targets
@@ -44,8 +46,10 @@ Enable the secure configuration with the `SECURE` parameter of `three_sipp_es_co
 | `cosim` | + golden-model co-simulation |
 | `rvfi` | RVFI self-check |
 | `zcb` | directed Zcb test + negative control |
-| `trig` | trigger tests on the default SoC |
-| `debug` | JTAG / Debug-Module self-check |
+| `trig` | trigger tests (breakpoint exception) on the default SoC |
+| `trigger` | triggers that enter Debug Mode, armed over JTAG |
+| `directed` | one program per bug found by random co-simulation or review |
+| `debug` | JTAG / Debug-Module self-check, halt during a divide |
 | `priv` | `SECURE`: M/U privilege, user-trap delegation, PMP, Smepmp + trigger tests |
 | `axi` | AXI4-Lite master BFM test |
 | `fpga` | FPGA SoC simulation (UART banner + LED) |

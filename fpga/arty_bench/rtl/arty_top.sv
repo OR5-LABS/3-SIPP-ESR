@@ -1,7 +1,9 @@
 // arty_top.sv - Digilent Arty A7-100T. 100 MHz oscillator -> MMCM -> core clock.
 // LEDs: 0 = clock locked, 1 = running, 2 = finished OK, 3 = finished with error.
 module arty_top #(
-  parameter int CLK_MHZ = 25,
+  parameter int CLK_MHZ = 100,
+  parameter bit SECURE  = 1'b0,
+  parameter bit LOAD_STALL = 1'b1,
   parameter     MEMFILE = "firmware.mem"
 )(
   input  wire       CLK100,
@@ -12,9 +14,12 @@ module arty_top #(
   wire fb, clk_mmcm, clk, locked, done;
   wire [31:0] result;
 
+  // Exact clocks in 5 MHz steps from 40 to 120 MHz (VCO kept at 800..1200 MHz).
+  localparam real ODIV = (CLK_MHZ >= 80) ? 10.0 : (CLK_MHZ >= 60) ? 15.0 : 20.0;
+
   MMCME2_BASE #(
-    .CLKIN1_PERIOD(10.0), .CLKFBOUT_MULT_F(10.0), .DIVCLK_DIVIDE(1),
-    .CLKOUT0_DIVIDE_F(1000.0 / CLK_MHZ)
+    .CLKIN1_PERIOD(10.0), .CLKFBOUT_MULT_F(CLK_MHZ * ODIV / 100.0), .DIVCLK_DIVIDE(1),
+    .CLKOUT0_DIVIDE_F(ODIV)
   ) u_mmcm (
     .CLKIN1(CLK100), .CLKFBIN(fb), .CLKFBOUT(fb), .CLKOUT0(clk_mmcm),
     .LOCKED(locked), .PWRDWN(1'b0), .RST(1'b0));
@@ -25,7 +30,7 @@ module arty_top #(
   always_ff @(posedge clk or posedge arst)
     if (arst) rst_sync <= '1; else rst_sync <= {rst_sync[2:0], 1'b0};
 
-  arty_soc #(.CLK_HZ(CLK_MHZ * 1_000_000), .MEMFILE(MEMFILE)) u_soc (
+  arty_soc #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .CLK_HZ(CLK_MHZ * 1_000_000), .MEMFILE(MEMFILE)) u_soc (
     .clk, .rst(rst_sync[3]), .serial_tx(uart_rxd_out), .result, .done);
 
   assign led = {done && result != 0, done && result == 0, !done, locked};

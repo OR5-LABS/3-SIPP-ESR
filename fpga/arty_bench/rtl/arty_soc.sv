@@ -1,16 +1,17 @@
-// arty_soc.sv - minimal benchmark SoC for 3-SIPP-ESR on the Arty A7-100T.
-// Block RAM reads are clocked on the FALLING edge: an address presented after a rising edge
-// returns data before the next one, so the core sees the same zero-wait-state memory
-// timing as in RTL simulation.
+// arty_soc.sv - benchmark SoC for 3-SIPP-ESR on the Arty A7-100T.
+// All block RAM is clocked on the rising edge: the core presents the address in one
+// cycle and samples the data in the next (no wait states, no half-cycle paths).
 //   0x0000_0000 IMEM 64 KB (code, rodata, .data image; data port read-only)
 //   0x8000_0000 DRAM 32 KB
-//   0x1000_0000 W: UART TX byte      0x1000_0004 R: bit0 = TX busy
+//   0x1000_0000 W: UART TX byte        0x1000_0004 R: bit0 = TX busy
 //   0x2000_0000 W: done/result (LEDs)  0x2000_0008 R: free-running cycle counter
 module arty_soc #(
-  parameter int    CLK_HZ     = 25_000_000,
+  parameter int    CLK_HZ     = 100_000_000,
   parameter int    BAUD       = 115_200,
   parameter int    IMEM_WORDS = 16384,
   parameter int    DRAM_WORDS = 8192,
+  parameter bit    SECURE     = 1'b0,
+  parameter bit    LOAD_STALL = 1'b1,
   parameter        MEMFILE    = "firmware.mem"
 )(
   input  wire         clk,
@@ -21,12 +22,13 @@ module arty_soc #(
 );
   localparam int IAW = $clog2(IMEM_WORDS), DAW = $clog2(DRAM_WORDS);
 
+  // address phase, straight from the core
   wire [31:0] imem_addr, dmem_addr, dmem_wdata;
   wire        dmem_re, dmem_we;
   wire [3:0]  dmem_be;
   logic [31:0] imem_rdata, dmem_rdata;
 
-  three_sipp_es_core u_core (
+  three_sipp_es_core #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL)) u_core (
     .clk, .rst, .imem_addr, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
     .dmem_wdata, .dmem_rdata, .irq_timer(1'b0), .irq_soft(1'b0), .irq_ext(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(), .retire_rd_we(), .retire_rd(), .retire_rd_val(),
@@ -36,48 +38,47 @@ module arty_soc #(
 
   // ---- memories ----------------------------------------------------------
   (* ram_style = "block" *) logic [31:0] imem [0:IMEM_WORDS-1];
-  (* ram_style = "block" *) logic [7:0]  d0 [0:DRAM_WORDS-1], d1 [0:DRAM_WORDS-1],
-                                         d2 [0:DRAM_WORDS-1], d3 [0:DRAM_WORDS-1];
+  (* ram_style = "block" *) logic [31:0] dram [0:DRAM_WORDS-1];
   initial $readmemh(MEMFILE, imem);
 
-  wire in_imem = dmem_addr[31:16] == 16'h0000;
-  wire in_dram = dmem_addr[31:16] == 16'h8000;
-  wire [DAW-1:0] didx = dmem_addr[DAW+1:2];
   logic [31:0] imem_q, dram_q;
+  wire [DAW-1:0] didx = dmem_addr[DAW+1:2];
+  wire dram_sel = dmem_addr[31];
 
-  always_ff @(negedge clk) imem_rdata <= imem[imem_addr[IAW+1:2]];
-  always_ff @(negedge clk) imem_q     <= imem[dmem_addr[IAW+1:2]];
-  // Writes commit on the RISING edge that ends the store cycle, so the store path
-  // (address + bounds check -> write enable) has a full period. A following load
-  // reads on the next falling edge and sees the new data.
+  always_ff @(posedge clk) imem_rdata <= imem[imem_addr[IAW+1:2]];
+  always_ff @(posedge clk) imem_q     <= imem[dmem_addr[IAW+1:2]];
   always_ff @(posedge clk) begin
-    if (dmem_we && in_dram) begin
-      if (dmem_be[0]) d0[didx] <= dmem_wdata[7:0];
-      if (dmem_be[1]) d1[didx] <= dmem_wdata[15:8];
-      if (dmem_be[2]) d2[didx] <= dmem_wdata[23:16];
-      if (dmem_be[3]) d3[didx] <= dmem_wdata[31:24];
-    end
+    for (int i = 0; i < 4; i++)
+      if (dmem_we && dram_sel && dmem_be[i]) dram[didx][8*i +: 8] <= dmem_wdata[8*i +: 8];
+    dram_q <= dram[didx];
   end
-  always_ff @(negedge clk) dram_q <= {d3[didx], d2[didx], d1[didx], d0[didx]};
 
-  // ---- peripherals -------------------------------------------------------
-  logic [31:0] cycles;
-  always_ff @(posedge clk) cycles <= rst ? 32'd0 : cycles + 32'd1;
+  // ---- peripherals: registered address phase -------------------------------
+  logic [31:0] cycles, per_wdata;
+  logic [1:0]  rsel;                  // 0 imem, 1 dram, 2 uart status, 3 cycle counter
+  logic        tx_write, done_write;
+  always_ff @(posedge clk) begin
+    cycles     <= rst ? 32'd0 : cycles + 32'd1;
+    per_wdata  <= dmem_wdata;
+    tx_write   <= !rst && dmem_we && dmem_addr[31:28] == 4'h1 && !dmem_addr[2];
+    done_write <= !rst && dmem_we && dmem_addr[31:28] == 4'h2 && !dmem_addr[3];
+    rsel       <= dmem_addr[31] ? 2'd1 : dmem_addr[28] ? 2'd2 : dmem_addr[29] ? 2'd3 : 2'd0;
+  end
 
   localparam int DIV = CLK_HZ / BAUD;
   logic [9:0] tx_shift;
   logic [3:0] tx_bits;
   logic [15:0] tx_cnt;
-  wire tx_busy  = tx_bits != 0;
-  wire tx_write = dmem_we && dmem_addr == 32'h1000_0000 && !tx_busy;
-  assign serial_tx = tx_busy ? tx_shift[0] : 1'b1;
+  // a byte still in the address-phase register also counts as busy
+  wire tx_busy  = (tx_bits != 0) || tx_write;
+  assign serial_tx = (tx_bits != 0) ? tx_shift[0] : 1'b1;
 
   always_ff @(posedge clk) begin
     if (rst) begin
       tx_bits <= 0; tx_cnt <= 0; tx_shift <= '1;
-    end else if (tx_write) begin
-      tx_shift <= {1'b1, dmem_wdata[7:0], 1'b0}; tx_bits <= 4'd10; tx_cnt <= 16'(DIV-1);
-    end else if (tx_busy) begin
+    end else if (tx_write && tx_bits == 0) begin
+      tx_shift <= {1'b1, per_wdata[7:0], 1'b0}; tx_bits <= 4'd10; tx_cnt <= 16'(DIV-1);
+    end else if (tx_bits != 0) begin
       if (tx_cnt == 0) begin
         tx_shift <= {1'b1, tx_shift[9:1]}; tx_bits <= tx_bits - 4'd1; tx_cnt <= 16'(DIV-1);
       end else tx_cnt <= tx_cnt - 16'd1;
@@ -86,18 +87,17 @@ module arty_soc #(
 
   always_ff @(posedge clk) begin
     if (rst) begin done <= 1'b0; result <= '0; end
-    else if (dmem_we && dmem_addr == 32'h2000_0000) begin done <= 1'b1; result <= dmem_wdata; end
+    else if (done_write) begin done <= 1'b1; result <= per_wdata; end
   end
 
-  always_comb begin
-    if      (in_dram)                     dmem_rdata = dram_q;
-    else if (in_imem)                     dmem_rdata = imem_q;
-    else if (dmem_addr == 32'h1000_0004)  dmem_rdata = {31'd0, tx_busy};
-    else if (dmem_addr == 32'h2000_0008)  dmem_rdata = cycles;
-    else                                  dmem_rdata = 32'd0;
-  end
+  always_comb unique case (rsel)
+    2'd0: dmem_rdata = imem_q;
+    2'd1: dmem_rdata = dram_q;
+    2'd2: dmem_rdata = {31'd0, tx_busy};
+    2'd3: dmem_rdata = cycles;
+  endcase
 
-  // synthesis translate_off
-  always @(posedge clk) if (!rst && tx_write) $write("%c", dmem_wdata[7:0]);
-  // synthesis translate_on
+`ifdef VERILATOR
+  always @(posedge clk) if (tx_write && tx_bits == 0) $write("%c", per_wdata[7:0]);
+`endif
 endmodule

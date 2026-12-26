@@ -10,35 +10,36 @@ and identification, plus the user-trap (`N` draft) and protection CSRs in the
 |-----|---------|
 | `misa` | ISA identification (RV32 + I/M/A/C + B; U when `SECURE`; N is not set) |
 | `mstatus` | global interrupt-enable, previous privilege (`MPP`), `MPRV` |
-| `mtvec` | machine trap-vector base |
+| `mtvec` | machine trap-vector base (direct mode only; the mode bits read 0) |
 | `mepc` | machine exception PC |
 | `mcause` | machine trap cause |
 | `mtval` | machine trap value (faulting address / instruction) |
 | `mie` / `mip` | interrupt-enable / interrupt-pending |
 | `mscratch` | scratch register for trap handlers |
 | `mcycle` / `minstret` | cycle and retired-instruction counters |
-| `mvendorid` / `marchid` / `mimpid` / `mhartid` | identification |
+| `mhpmcounter3..6` / `mhpmevent3..6` | event counters: cycles, instructions, branches, taken branches, loads, stores |
+| `mvendorid` / `marchid` / `mhartid` | identification |
 
 ## User-trap (`N`) CSRs — `SECURE`
 
 When the `N` user-trap extension is enabled, the corresponding user-level trap
 CSRs are provided: `ustatus`, `uie`, `uip`, `utvec`, `uepc`, `ucause`, `utval`,
-`uscratch`, together with `medeleg` / `mideleg` for delegating traps to User
-mode and the `URET` instruction. See
+`uscratch`, together with `medeleg` for delegating exceptions to User mode and
+the `URET` instruction. Interrupts are not delegated: `mideleg` is not
+implemented, and `uie` / `uip` are storage only. See
 [Privilege & Security](privilege-and-security.md).
 
 ## Protection CSRs — `SECURE`
 
-The 8-region PMP is configured through the standard `pmpcfg0..3` and
-`pmpaddr0..15` CSRs, with `mseccfg` for the Smepmp (enhanced PMP) rules.
+The 8-region PMP is configured through `pmpcfg0..1` and `pmpaddr0..7`, with `mseccfg` for the Smepmp (enhanced PMP) rules.
 
-## Debug-trigger CSRs — `SECURE`
+## Debug-trigger CSRs
 
-Hardware triggers use `tselect`, `tdata1` (`mcontrol6`), `tdata2`, and `tinfo`.
+The two hardware triggers are present in both builds and use `tselect`, `tdata1` (`mcontrol6`), `tdata2`, and `tinfo`.
 See [Debug](debug.md).
 
 ## Access rules
 
-CSRs enforce standard privilege and read/write-legality checks: an access to a
-machine-mode CSR from User mode, or a write to a read-only CSR, raises an
-illegal-instruction exception.
+An access to a machine-mode CSR from User mode, or a write to a read-only CSR,
+raises an illegal-instruction exception. An access to an **unimplemented** CSR
+address does not trap: it reads 0 and ignores writes.
