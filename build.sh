@@ -130,7 +130,8 @@ fi
 
 if [[ "$ACTION" == "directed" ]]; then
   # One small program per bug found by random co-simulation or review (sw/directed).
-  # soc_* run on the default SoC (they need the CLINT), the others on the SECURE core.
+  # soc_* run on the default SoC (they need the CLINT), socs_* on the SECURE SoC, the
+  # others on the SECURE core.
   # Images are assembled when a RISC-V GCC is found; otherwise tests/hex/ is used.
   PFX=""
   for p in "${RISCV_TC:+$RISCV_TC/}riscv-none-elf-" riscv-none-elf- riscv64-unknown-elf- riscv32-unknown-elf-; do
@@ -151,10 +152,15 @@ if [[ "$ACTION" == "directed" ]]; then
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es -I"$C" -I"$R" \
     "${CELLS[@]}" "$DBG" \
     "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" tb/tb_three_sipp_es.sv
+  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps -DTHREE_SIPP_ES_SECURE --Mdir sim/secure -o ../tb_three_sipp_es_secure -I"$C" -I"$R" \
+    "${CELLS[@]}" "$DBG" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" tb/tb_three_sipp_es.sv
   fail=0
   for f in sw/directed/*.S; do
     t=$(basename "$f" .S); hex=programs/build/directed/$t.hex
-    if [[ $t == soc_* ]]; then
+    if [[ $t == socs_* ]]; then
+      sim/tb_three_sipp_es_secure +IMEM="$hex" 2>&1 | grep -q '^\[TB\] PASS' && r=PASS || r=FAIL
+    elif [[ $t == soc_* ]]; then
       sim/tb_three_sipp_es +IMEM="$hex" 2>&1 | grep -q '^\[TB\] PASS' && r=PASS || r=FAIL
     else
       sim/tb_three_sipp_es_priv +IMEM="$hex" 2>&1 | grep -q '^RESULT: PASS' && r=PASS || r=FAIL

@@ -14,9 +14,7 @@ bash sw/build.sh coremark -n 10 -o /tmp/cm.mem && bash sim.sh /tmp/cm.mem   # Ve
 figures) on `PATH` and the board on USB. It stops without a bitstream if timing is not
 met. Results go to `results/`.
 
-No board score has been recorded for the synchronous-memory pipeline yet. The
-2.913 CoreMark/MHz and 1.659 DMIPS/MHz at 20 MHz in the top-level README belong to the
-revision before it.
+Board results at 85 MHz (RTL commit `536f375`) are in `results/`.
 
 CoreMark is (c) EEMBC; see [sw/coremark/LICENSE.md](sw/coremark/LICENSE.md). The port is
 in `sw/coremark/port/`; `sw/build.sh` checks the other files against `coremark.md5`.

@@ -407,15 +407,17 @@ def build_uload(noread):
 # --------------------------------------------------------------------------
 # Smepmp machine mode lockdown (mseccfg.MML, Smepmp 1.0).
 #
-# Shared PMP layout (rules valid both before and after MML is set):
+# PMP layout. R=0,W=1 is a reserved encoding until MML is set, so region 3 starts as
+# RWX and gets its shared-data encoding (LRWX=0011) after mseccfg.MML = 1:
 #   region 0  DRAM[0..63]     L=1 R W   (MML: M-only RW;  legacy: M+U RW)
 #   region 1  UCODE[0..63]    L=0 R X   (MML: U-only RX;  legacy: U RX, M any)
 #   region 2  0x0..0xFFF      L=1 R X   (MML: M-only RX;  legacy: M+U RX)
-#   region 3  everything      L=0 W X   (MML: shared RW (Smepmp LRWX=0011);
-#                                        legacy: U W X, M any)
+#   region 3  everything      L=0 R W X (legacy: U RWX, M any)
+#                             L=0 W X   (MML: shared RW, Smepmp LRWX=0011)
 # --------------------------------------------------------------------------
 MML_CFG = ((PMP_NAPOT|PMP_W|PMP_X) << 24) | ((PMP_L|PMP_NAPOT|PMP_R|PMP_X) << 16) | \
           ((PMP_NAPOT|PMP_R|PMP_X) << 8) | (PMP_L|PMP_NAPOT|PMP_R|PMP_W)
+LEGACY_CFG = MML_CFG | (PMP_R << 24)
 
 def mml_setup(emit, pc, handler, ucode, set_mml):
     pc = emit(pc, *li(5, handler), csrrw(0, MTVEC, 5))
@@ -423,9 +425,10 @@ def mml_setup(emit, pc, handler, ucode, set_mml):
     pc = emit(pc, *li(5, napot_addr(ucode, 64)),   csrrw(0, PMPADDR1, 5))
     pc = emit(pc, *li(5, napot_addr(0, 0x1000)),   csrrw(0, PMPADDR2, 5))
     pc = emit(pc, *li(5, NAPOT_ALL),               csrrw(0, PMPADDR3, 5))
-    pc = emit(pc, *li(5, MML_CFG),                 csrrw(0, PMPCFG0, 5))
+    pc = emit(pc, *li(5, LEGACY_CFG),              csrrw(0, PMPCFG0, 5))
     if set_mml:
         pc = emit(pc, csrrwi(0, MSECCFG, 1))         # mseccfg.MML = 1
+        pc = emit(pc, *li(5, MML_CFG),             csrrw(0, PMPCFG0, 5))
     return pc
 
 # mml_mexec: with MML=1, M-mode may not execute from a U-only (L=0) rule ->

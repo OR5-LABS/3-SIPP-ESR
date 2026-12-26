@@ -54,7 +54,7 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 
 ## Resource Utilization
 
-Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz, timing met (WNS +0.227 ns, WHS +0.049 ns).
+Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz (RTL commit `536f375`), timing met (WNS +0.227 ns, WHS +0.049 ns).
 
 | Configuration | LUTs | Registers | BRAM | DSP |
 | :--- | :---: | :---: | :---: | :---: |

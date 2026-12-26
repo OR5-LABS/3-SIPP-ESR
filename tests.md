@@ -14,7 +14,7 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 | `build.sh zcb` | All Zcb compressed instructions; negative control (corrupted expected value) fails with exit code 2 | **PASS** |
 | `build.sh trig` | `Sdtrig` execute-match and store-match triggers: 4 tests covering hit and miss cases | **PASS** |
 | `build.sh trigger` | Triggers that enter Debug Mode, armed over JTAG: PC breakpoint, store watchpoint, two near-miss negative controls | **PASS** |
-| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **11/11 PASS** |
+| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **20/20 PASS** |
 | `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step; 60 halts at varying points of a divide loop lose no instruction | **PASS** |
 | `build.sh priv` | 24 SECURE-mode directed tests: U-mode traps, PMP load/store/AMO/fetch faults, Smepmp MML, trigger breakpoints/watchpoints, user-trap delegation, `mtvec` base mode | **24/24 PASS** |
 | `build.sh axi` | AXI4-Lite master bridge against a slave BFM, including SLVERR fault injection | **PASS** |
@@ -24,7 +24,7 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 
 ### Directed programs (`sw/directed/`)
 
-Each of these fails on the revision before the synchronous-memory pipeline.
+Unless noted, each of these fails on an earlier revision of the core.
 
 | Program | Checks |
 | :--- | :--- |
@@ -39,6 +39,15 @@ Each of these fails on the revision before the synchronous-memory pipeline.
 | `pmp_fetch_cross` | a 32-bit instruction whose second half is not executable faults |
 | `pmp_tor_lock` | a locked TOR entry also locks the address register below it |
 | `pmp_count` | PMP entries 8..15 do not exist and read 0 |
+| `pmp_span_mtval` | when only the second word of a spanning access is not permitted, `mtval` points at that word |
+| `amo_misaligned` | misaligned atomics trap (cause 4 or 6) and leave memory alone |
+| `csr_unknown` | an access to a CSR that does not exist is illegal; required but unused CSRs read 0 |
+| `csr_warl` | `mstatus`, `mie` and `pmpcfg` keep implemented bits only |
+| `soc_mstatus_mpp` | without User mode `mstatus.MPP` always reads Machine |
+| `soc_irq_priority` | a pending software interrupt is taken before a timer interrupt |
+| `socs_irq_umode` | machine interrupts are taken in User mode even if `mstatus.MIE` is 0 |
+| `zicntr` | `cycle` and `instret` can be read in Machine mode and are illegal in User mode |
+| `mcycle_write` | `mcycle` and `mcycleh` are writable (this one passed before, too) |
 
 ---
 
@@ -90,4 +99,4 @@ Toolchain: GCC 14.2.0. Compiler flags:
 - Dhrystone 2.1: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 
 
-Code and data run from on-chip block RAM. To reproduce these figures use commit `b48ab6d`; [fpga/arty_bench/](fpga/arty_bench/) benchmarks the current revision.
+To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). The privileged-architecture fixes made after `536f375` do not change the benchmark cycle counts in simulation; the timing has not been re-run with them.

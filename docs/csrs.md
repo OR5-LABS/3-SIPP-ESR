@@ -16,7 +16,8 @@ and identification, plus the user-trap (`N` draft) and protection CSRs in the
 | `mtval` | machine trap value (faulting address / instruction) |
 | `mie` / `mip` | interrupt-enable / interrupt-pending |
 | `mscratch` | scratch register for trap handlers |
-| `mcycle` / `minstret` | cycle and retired-instruction counters |
+| `mcycle` / `minstret` | cycle and retired-instruction counters (writable) |
+| `cycle` / `instret` | read-only views of the two; illegal in User mode (`mcounteren` reads 0). `time` is not implemented |
 | `mhpmcounter3..6` / `mhpmevent3..6` | event counters: cycles, instructions, branches, taken branches, loads, stores |
 | `mvendorid` / `marchid` / `mhartid` | identification |
 
@@ -41,5 +42,7 @@ See [Debug](debug.md).
 ## Access rules
 
 An access to a machine-mode CSR from User mode, or a write to a read-only CSR,
-raises an illegal-instruction exception. An access to an **unimplemented** CSR
-address does not trap: it reads 0 and ignores writes.
+raises an illegal-instruction exception. So does any access to a CSR that
+does not exist. CSRs the specification requires but that have no function here
+(`mstatush`, `mimpid`, `mconfigptr`, `mhpmcounter7..31`, `mhpmevent7..31`; with
+`SECURE` also `mcounteren`, `menvcfg`, `mseccfgh`) read 0.

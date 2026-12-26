@@ -11,15 +11,18 @@ is recorded in `mepc` (or `uepc` for a delegated user trap).
 | 1 | instruction access / PMP fault |
 | 2 | illegal instruction |
 | 3 | breakpoint (`EBREAK`, or a hardware trigger) |
+| 4 | misaligned `LR.W` |
 | 5 | load access / PMP fault |
+| 6 | misaligned `SC.W` or `AMO` |
 | 7 | store/AMO access / PMP fault |
 | 8 | environment call from User mode (`SECURE`) |
 | 11 | environment call from Machine mode |
 
 ## Interrupts
 
-The core accepts the standard machine interrupt lines, gated by `mstatus.MIE`
-and `mie`:
+The core accepts the standard machine interrupt lines, gated by `mie` and, in
+Machine mode, by `mstatus.MIE`; in User mode they are always enabled. Priority:
+external, software, timer:
 
 - **Machine timer** (`MTIP`) — driven by the CLINT `mtime` / `mtimecmp`.
 - **Machine software** (`MSIP`) — the CLINT software-interrupt register.

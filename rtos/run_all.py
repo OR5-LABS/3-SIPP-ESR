@@ -14,6 +14,7 @@
 #   - docs/rtos-verification/results_junit.xml
 # Exits with 0 on complete pass, 1 on any failure.
 # ============================================================================
+import shutil
 import json, os, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
@@ -27,6 +28,15 @@ os.makedirs(DOCS_DIR, exist_ok=True)
 def sh(cmd, **kw):
     return subprocess.run(cmd, cwd=CORE, capture_output=True, text=True, **kw)
 
+def find_gcc():
+    """The compiler build_rtos.sh would use: RISCV_TC first, then PATH."""
+    for d in (os.environ.get("RISCV_TC"), None):
+        for name in ("riscv-none-elf-gcc", "riscv32-unknown-elf-gcc", "riscv64-unknown-elf-gcc"):
+            g = shutil.which(name, path=d) if d else shutil.which(name)
+            if g:
+                return g
+    sys.exit("no RISC-V GCC found (set RISCV_TC)")
+
 def get_git_commit():
     r = sh(["git", "rev-parse", "HEAD"])
     return r.stdout.strip() if r.returncode == 0 else "unknown"
@@ -35,7 +45,7 @@ def get_tool_versions():
     vers = {}
     r = sh(["verilator", "--version"])
     vers["verilator"] = r.stdout.strip() if r.returncode == 0 else "not found"
-    r = sh(["riscv64-unknown-elf-gcc", "--version"])
+    r = sh([find_gcc(), "--version"])
     vers["gcc"] = r.stdout.splitlines()[0] if r.returncode == 0 else "not found"
     vers["python"] = sys.version.split()[0]
     return vers

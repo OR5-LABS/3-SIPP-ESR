@@ -151,11 +151,12 @@ module three_sipp_es_csr
   // ---- interrupts ----------------------------------------------------------
   // mip is read-only here, driven by the pending lines (MEIP/MTIP/MSIP).
   wire [31:0] mip = (irq_ext   << 11) | (irq_timer << 7) | (irq_soft << 3);
-  wire        glob_ie = mstatus[MIE_BIT];
-  // priority: external > timer > software
+  // Below M-mode, machine interrupts are always enabled, whatever mstatus.MIE says.
+  wire        glob_ie = mstatus[MIE_BIT] | (U_MODE && (priv != 2'b11));
+  // priority (privileged spec): external > software > timer
   assign irq_req   = glob_ie & ( (mip[11] & mie[11]) | (mip[7] & mie[7]) | (mip[3] & mie[3]) );
   assign irq_cause = (mip[11] & mie[11]) ? 4'd11 :
-                     (mip[7]  & mie[7])  ? 4'd7  : 4'd3;
+                     (mip[3]  & mie[3])  ? 4'd3  : 4'd7;
 
   // ---- read ----------------------------------------------------------------
   always_comb begin
@@ -166,7 +167,8 @@ module three_sipp_es_csr
     else if (PMP_REGIONS > 0 && csr_addr == 12'h747)   // mseccfg
       csr_rdata = {29'b0, mseccfg};
     else unique case (csr_addr)
-      CSR_MSTATUS  : csr_rdata = mstatus;
+      // Without U-mode MPP can only hold M.
+      CSR_MSTATUS  : csr_rdata = U_MODE ? mstatus : {mstatus[31:13], 2'b11, mstatus[10:0]};
       CSR_MISA     : csr_rdata = misa_eff;
       CSR_MIE      : csr_rdata = mie;
       CSR_MTVEC    : csr_rdata = mtvec;
@@ -175,10 +177,10 @@ module three_sipp_es_csr
       CSR_MCAUSE   : csr_rdata = mcause;
       CSR_MTVAL    : csr_rdata = mtval;
       CSR_MIP      : csr_rdata = mip;
-      CSR_MCYCLE   : csr_rdata = mcycle_lo;
-      CSR_MCYCLEH  : csr_rdata = mcycle_hi;
-      CSR_MINSTRET : csr_rdata = minstret_lo;
-      CSR_MINSTRETH: csr_rdata = minstret_hi;
+      CSR_MCYCLE,   12'hC00 : csr_rdata = mcycle_lo;     // C00..C82: read-only cycle/instret
+      CSR_MCYCLEH,  12'hC80 : csr_rdata = mcycle_hi;
+      CSR_MINSTRET, 12'hC02 : csr_rdata = minstret_lo;
+      CSR_MINSTRETH,12'hC82 : csr_rdata = minstret_hi;
       CSR_MHPMCOUNTER3 : csr_rdata = mhpmcounter[3][31:0];
       CSR_MHPMCOUNTER4 : csr_rdata = mhpmcounter[4][31:0];
       CSR_MHPMCOUNTER5 : csr_rdata = mhpmcounter[5][31:0];
@@ -259,7 +261,10 @@ module three_sipp_es_csr
             if ((int'(csr_addr[1:0])*4 + jb < PMP_REGIONS) &&
                 (!pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
                 !(mseccfg[0] && !rlb && mml_blocked(csr_wdata[jb*8 +: 8])))
-              pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 +: 8] <= csr_wdata[jb*8 +: 8];
+              // bits 6:5 are reserved; R=0,W=1 is reserved unless MML gives it a meaning
+              pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 +: 8] <=
+                {csr_wdata[jb*8+7], 2'b00, csr_wdata[jb*8+2 +: 3],
+                 csr_wdata[jb*8+1] & (csr_wdata[jb*8] | mseccfg[0]), csr_wdata[jb*8]};
         end
         else if (PMP_REGIONS > 0 && csr_addr == 12'h747) begin    // mseccfg
           mseccfg[0] <= mseccfg[0] | csr_wdata[0];   // MML  sticky
@@ -269,13 +274,13 @@ module three_sipp_es_csr
         end
         else unique case (csr_addr)
           CSR_MSTATUS  : begin
-            mstatus <= csr_wdata;
-            // MPP is WARL: it only holds an implemented privilege mode (M, and U
-            // when U_MODE); an unsupported value (S or reserved) is not stored.
-            if (!U_MODE)                         mstatus[12:11] <= 2'b11;
-            else if (csr_wdata[12:11] != 2'b11)  mstatus[12:11] <= 2'b00;
+            // Implemented fields only (no S-mode, no FP): the others read 0.
+            mstatus <= csr_wdata & (U_MODE ? 32'h0002_1888 : 32'h0000_1888);
+            // MPP WARL: an unimplemented mode (S=01, reserved=10) keeps the old value
+            if (csr_wdata[12:11] == 2'b01 || csr_wdata[12:11] == 2'b10)
+              mstatus[12:11] <= mstatus[12:11];
           end
-          CSR_MIE      : mie      <= csr_wdata;
+          CSR_MIE      : mie      <= csr_wdata & 32'h0000_0888;   // MEIE, MTIE, MSIE
           // only direct mode is implemented: mtvec.MODE (bits 1:0) reads as 0
           CSR_MTVEC    : mtvec    <= {csr_wdata[XLEN-1:2], 2'b00};
           CSR_MSCRATCH : mscratch <= csr_wdata;

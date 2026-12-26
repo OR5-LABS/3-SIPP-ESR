@@ -101,6 +101,7 @@ module three_sipp_es_core
   logic            fx_valid;
   logic [2:0]      fx_len;          // bytes of the FX instruction (2 or 4)
   logic [1:0]      fx_ctr;          // BHT counter read with the instruction
+  logic            fx_csr_ok;       // bits [31:20] name a CSR this core has
   logic            straddle;        // mid 2-beat fetch of a word-straddling 32b instr
   logic [15:0]     strad_lo;        // low half captured in beat 1
   // branch-prediction bits carried F -> X (describe the fetched instruction)
@@ -233,6 +234,29 @@ module three_sipp_es_core
                             : is_comp_f ? (c_illegal ? 32'h0 : c_instr32)
                             : imem_rdata;
 
+  // ---- CSR address check, decided while the instruction is being fetched --------
+  // An access to a CSR this core does not have is an illegal instruction. Registers the
+  // privileged spec requires but which have no function here read 0 (mstatush, mimpid,
+  // mconfigptr, mhpmcounter/mhpmevent 7..31; with U-mode mcounteren, menvcfg, mseccfgh).
+  // dcsr/dpc/dscratch exist in Debug Mode only, which does not execute instructions.
+  function automatic logic csr_exists(input logic [11:0] a);
+    casez (a)      // first match wins (the ranges below include some of these)
+      12'h300, 12'h301, 12'h304, 12'h305, 12'h310,                       // mstatus misa mie mtvec mstatush
+      12'h340, 12'h341, 12'h342, 12'h343, 12'h344,                       // mscratch mepc mcause mtval mip
+      12'hB00, 12'hB02, 12'hB80, 12'hB82,                                // mcycle(h) minstret(h)
+      12'hF11, 12'hF12, 12'hF13, 12'hF14, 12'hF15,                       // identification
+      12'hC00, 12'hC02, 12'hC80, 12'hC82,                                // cycle(h) instret(h)
+      12'h7A0, 12'h7A1, 12'h7A2, 12'h7A4:    csr_exists = 1'b1;          // triggers
+      12'b1011_?00?_????:                    csr_exists = (a[4:0] >= 5'd3);   // mhpmcounter(h) 3..31
+      12'b0011_001?_????:                    csr_exists = (a[4:0] >= 5'd3);   // mhpmevent 3..31
+      12'h306, 12'h30A, 12'h31A, 12'h747, 12'h757,                       // mcounteren menvcfg(h) mseccfg(h)
+      12'h302, 12'h000, 12'h004, 12'h005,                                // medeleg, user-trap CSRs
+      12'h040, 12'h041, 12'h042, 12'h043, 12'h044,
+      12'b0011_1010_00??, 12'b0011_1011_????: csr_exists = SECURE;       // pmpcfg0..3, pmpaddr0..15
+      default:                               csr_exists = 1'b0;
+    endcase
+  endfunction
+
   // Sequential flow. If the next instruction starts in the upper half of the word
   // just read, that half is either compressed (same word again) or the start of a
   // 32-bit instruction: it is saved and the following word is fetched, so straight
@@ -277,6 +301,7 @@ module three_sipp_es_core
         fx_pc          <= pc;
         fx_instr       <= fetched_instr;
         fx_len         <= is_comp_f ? 3'd2 : 3'd4;
+        fx_csr_ok      <= csr_exists(straddle ? imem_rdata[15:4] : imem_rdata[31:20]);
         fx_pred_taken  <= if_pred_taken;
         fx_pred_target <= if_pred_target;
         fx_ghist       <= ghist;
@@ -362,7 +387,7 @@ module three_sipp_es_core
   // illegal (it only knows MRET); 3-SIPP-ESR recognises it here when SECURE (the N
   // overlay below owns the user-trap return). Non-SECURE => stays illegal.
   wire        is_uret = SECURE && (fx_instr == 32'h00200073);
-  wire        illegal_eff = (d_illegal && !amo_valid && !is_uret);
+  wire        illegal_eff = (d_illegal && !amo_valid && !is_uret) || (d_is_csr && !fx_csr_ok);
 
   // ---- W stage: multi-beat accesses ------------------------------------------
   // The first word is requested by X. When W needs the bus again X is frozen
@@ -647,6 +672,7 @@ module three_sipp_es_core
   wire [127:0] pmpcfg_w;
   wire [511:0] pmpaddr_w;
   wire acc_load_fault, acc_store_fault;
+  wire [XLEN-1:0] fault_pc, fault_addr;   // an access that spans two words reports the part that faulted
   // Privileged-operation faults from U-mode (all illegal-instruction traps):
   //  - access to a CSR above User level (address bits [9:8] != 00)
   //  - MRET (a trap-return instruction; only legal in M-mode)
@@ -654,7 +680,8 @@ module three_sipp_es_core
   // [11:10] == 11, e.g. cycle / mhartid) is an illegal instruction.
   // Checked here, not in the shared CSR/decode leaf cells, so they stay untouched.
   wire priv_low        = SECURE && (cur_priv != 2'b11);
-  wire csr_priv_fault  = priv_low && d_is_csr && (sys_imm12[9:8] != 2'b00);
+  // (cycle/instret too: mcounteren is hardwired to 0, so U-mode may not read them)
+  wire csr_priv_fault  = priv_low && d_is_csr && ((sys_imm12[9:8] != 2'b00) || (sys_imm12[11:10] == 2'b11));
   wire mret_priv_fault = priv_low && d_is_mret;
   wire csr_ro_fault    = d_is_csr && csr_do_write && (sys_imm12[11:10] == 2'b11);
   wire priv_fault      = csr_priv_fault | mret_priv_fault | csr_ro_fault;
@@ -672,13 +699,13 @@ module three_sipp_es_core
                                                   (d_mem_width == 2'd1) ? 3'd1 : 3'd0);
     wire       ls_span  = (d_mem_re || d_mem_we) && ls_last[2];
     wire       if_span  = fx_pc[1] && (fx_len == 3'd4);
-    logic      pmp_b2, ff_q, df_q;               // second lookup, result of the first
+    logic      pmp_b2, ff_q, df_q, ls_span_q;    // second lookup, result of the first
     logic [XLEN-1:2] ls_next, if_next;
     always_ff @(posedge clk) begin
       if (rst) pmp_b2 <= 1'b0;
       else     pmp_b2 <= pmp_stall ? 1'b1 : (ex_freeze && pmp_b2);
       if (pmp_stall) begin
-        ff_q <= pmp_fetch_fault; df_q <= pmp_data_fault;
+        ff_q <= pmp_fetch_fault; df_q <= pmp_data_fault; ls_span_q <= ls_span;
         ls_next <= ls_span ? ls_addr[XLEN-1:2] + 30'd1 : ls_addr[XLEN-1:2];
         if_next <= if_span ? fx_pc[XLEN-1:2] + 30'd1 : fx_pc[XLEN-1:2];
       end
@@ -697,11 +724,15 @@ module three_sipp_es_core
       .do_r(ls_re), .do_w(ls_we), .do_x(1'b0),
       .fault(pmp_data_fault)
     );
+    assign fault_pc   = (pmp_b2 && !ff_q && if_span)   ? {if_next, 2'b00} : fx_pc;
+    assign fault_addr = (pmp_b2 && !df_q && ls_span_q) ? {ls_next, 2'b00} : ls_addr;
     assign acc_fetch_fault = ex_v && (pmp_fetch_fault || (pmp_b2 && ff_q));
     assign acc_load_fault  = ex_v && ls_re && !ls_we && (pmp_data_fault || (pmp_b2 && df_q));
     assign acc_store_fault = ex_v && ls_we && (pmp_data_fault || (pmp_b2 && df_q));
   end else begin : g_nopmp
     assign pmp_stall       = 1'b0;
+    assign fault_pc        = fx_pc;
+    assign fault_addr      = ls_addr;
     assign acc_fetch_fault = 1'b0;
     assign acc_load_fault  = 1'b0;
     assign acc_store_fault = 1'b0;
@@ -774,18 +805,21 @@ module three_sipp_es_core
   // handled by the debug FSM (never becomes an architectural trap). A trigger
   // with action=0 (trig_to_exc) raises a breakpoint exception, folded in here.
   wire illegal_all = illegal_eff | priv_fault;
-  wire arch_trap = ex_v && (illegal_all | d_is_ecall |
+  wire amo_misaligned = amo_valid && (op1[1:0] != 2'b00);      // atomics must be aligned
+  wire arch_trap = ex_v && (illegal_all | d_is_ecall | amo_misaligned |
                                 (d_is_ebreak & ~dcsr_ebreakm) | acc_fault);
   wire ex_trap = (arch_trap || trig_to_exc) && !trig_to_debug;
   wire [3:0] ex_cause = acc_fetch_fault ? 4'd1  :                    // instr access-fault
                         illegal_all      ? CAUSE_ILLEGAL :
                         d_is_ecall        ? (cur_priv==2'b00 ? 4'd8 : CAUSE_ECALL_M) :
                         d_is_ebreak       ? CAUSE_BREAKPOINT :
+                        amo_misaligned    ? (is_lr ? 4'd4 : 4'd6) :   // load / store-AMO misaligned
                         acc_load_fault    ? 4'd5  :                   // load access-fault
                         acc_store_fault   ? 4'd7  :                   // store access-fault
                         trig_to_exc       ? CAUSE_BREAKPOINT : CAUSE_ILLEGAL;
-  wire [XLEN-1:0] ex_tval = acc_fetch_fault              ? fx_pc :
-                            (acc_load_fault|acc_store_fault) ? ls_addr :
+  wire [XLEN-1:0] ex_tval = acc_fetch_fault              ? fault_pc :
+                            amo_misaligned               ? ls_addr :
+                            (acc_load_fault|acc_store_fault) ? fault_addr :
                             d_is_ebreak                   ? fx_pc :
                             illegal_all                   ? fx_instr :
                             trig_to_exc                   ? trig_tval_w : 32'b0;
