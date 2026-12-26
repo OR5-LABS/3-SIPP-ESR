@@ -1,0 +1,9 @@
+RTL commit 536f375, LOAD_STALL=1, SECURE=0, xc7a100tcsg324-1, Vivado 2023.2, 85 MHz
+RESULT clk=85MHz SECURE=0 WNS=0.227 WHS=0.049
+| Block RAM Tile    |   24 |     0 |          0 |       135 | 17.78 |
+| DSPs           |    4 |     0 |          0 |       240 |  1.67 |
+| Slice LUTs                 | 5380 |     0 |          0 |     63400 |  8.49 |
+| Slice Registers                            | 1762 |     0 |          0 |    126800 |  1.39 |
+| Slice Registers            | 1762 |     0 |          0 |    126800 |  1.39 |
+| arty_top       |                 (top) |       5380 |       5142 |     238 |    0 | 1762 |     24 |      0 |          4 |
+|     u_core     |    three_sipp_es_core |       5320 |       5082 |     238 |    0 | 1627 |      0 |      0 |          4 |
