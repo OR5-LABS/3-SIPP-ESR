@@ -13,7 +13,7 @@
 
 </div>
 
-A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in-order pipeline with a synchronous-read (block RAM) memory interface, a 256-entry gshare branch predictor with 128-entry BTB, hardware misaligned memory support, Smepmp security, dual hardware watchpoint triggers (`Sdtrig`), and a verified FreeRTOS port, it targets hardened real-time embedded systems and high-throughput IoT edge platforms.
+A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in-order pipeline with a synchronous-read (block RAM) memory interface, a 256-entry gshare branch predictor with 128-entry BTB, hardware misaligned memory support, Smepmp security, dual hardware watchpoint triggers (`Sdtrig`), and a FreeRTOS port, it targets real-time embedded systems and IoT edge platforms.
 
 ![diagram](diagram.svg)
 
@@ -27,7 +27,7 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 | **Pipeline** | 3-stage in-order (`Fetch` → `Decode-Execute` → `Memory-Writeback`) |
 | **Branch Prediction** | 256-entry gshare + 128-entry BTB + Return Address Stack (RAS) |
 | **Forwarding & Hazards**| WB→EX forwarding of ALU results; a load, atomic or multiply used by the very next instruction costs one stall cycle |
-| **Security & Privilege**| Machine (M) and User (U) privilege modes, 8-region PMP with Smepmp |
+| **Security & Privilege**| Machine mode; the `SECURE` build adds User mode and an 8-region PMP with Smepmp |
 | **Hardware Triggers** | Dual hardware breakpoint/watchpoint triggers (`Sdtrig`, `mcontrol6`) |
 | **Bus Interfaces** | Native synchronous memory ports (no wait states); standalone AXI4-Lite master bridge, not connected to the core |
 | **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM) |
@@ -41,13 +41,13 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 
 - **Synchronous Memory Interface:** The address is presented one clock before the data, so instruction and data memories are ordinary rising-edge block RAM (or SRAM macros) with no wait states and no half-cycle paths.
 - **Few Stalls:** A load, atomic or multiply costs one extra cycle only when the next instruction uses its result. Divides take 4 to 35 cycles, misaligned accesses one extra beat, atomic read-modify-writes two.
-- **Comprehensive Standard Extensions:** Complete support for `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (Bitmanip `Zba`/`Zbb`/`Zbs`/`Zbc`), `Zcb`, and `Zifencei`.
+- **Comprehensive Standard Extensions:** Complete support for `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (`Zba`/`Zbb`/`Zbs`), `Zbc`, `Zicond`, `Zcb`, and `Zifencei`.
 - **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` configuration adds Machine + User privilege rings, an 8-region PMP unit with Smepmp rules, and user-level trap delegation.
-- **Hardware Breakpoint / Watchpoint Triggers:** Dual `Sdtrig` (`mcontrol6`) triggers: one for instruction address matching and one for load/store data address monitoring.
+- **Hardware Breakpoint / Watchpoint Triggers:** Two `Sdtrig` (`mcontrol6`) triggers, each usable as an instruction-address breakpoint or a load/store address watchpoint (equal match), raising a breakpoint exception or entering Debug Mode.
 - **Hardware-Resolved Misalignment:** Unaligned memory accesses complete natively in hardware across two memory beats without raising software traps.
 - **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and Debug Module (0.13 spec) supporting halt, register and memory inspection, resume, and single-step.
 - **FreeRTOS Preemptive Multi-Tasking:** FreeRTOS port with a five-stage simulation test suite (see below).
-- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator (full regression) and Icarus Verilog (smoke test), implemented with Vivado.
+- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator (full regression) and Icarus Verilog (smoke test).
 
 
 ---
@@ -80,7 +80,7 @@ Measured on a Digilent Arty A7-100T at 20 MHz, **on the revision before the sync
 Toolchain: GCC 14.2.0. CoreMark was built with `-march=rv32imc_zicsr`, Dhrystone with `-march=rv32im_zicsr`; all flags are in tests.md.
 
 
-Code and data run from on-chip block RAM. To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).
+Code and data run from on-chip block RAM. To reproduce these figures use commit `b48ab6d`; [fpga/arty_bench/](fpga/arty_bench/) benchmarks the current revision.
 
 Detailed results: **[tests.md](tests.md)**
 

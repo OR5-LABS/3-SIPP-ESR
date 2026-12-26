@@ -87,4 +87,4 @@ Toolchain: GCC 14.2.0. Compiler flags:
 - Dhrystone 2.1: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 
 
-Code and data run from on-chip block RAM. To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).
+Code and data run from on-chip block RAM. To reproduce these figures use commit `b48ab6d`; [fpga/arty_bench/](fpga/arty_bench/) benchmarks the current revision.

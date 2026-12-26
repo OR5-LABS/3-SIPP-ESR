@@ -15,7 +15,7 @@ code-size extensions.
 
 ## Bit-manipulation (`B`)
 
-The full ratified `B` set is supported:
+The ratified `B` set (`Zba`, `Zbb`, `Zbs`) is supported, plus `Zbc` and `Zicond`:
 
 | Sub-extension | Instructions |
 |---------------|--------------|
@@ -23,6 +23,7 @@ The full ratified `B` set is supported:
 | **Zbb** | basic bit-manip — `ANDN`, `ORN`, `XNOR`, `CLZ`, `CTZ`, `CPOP`, `MIN[U]`, `MAX[U]`, `SEXT.B/H`, `ZEXT.H`, `ROL`, `ROR[I]`, `ORC.B`, `REV8` |
 | **Zbc** | carry-less multiply — `CLMUL`, `CLMULH`, `CLMULR` |
 | **Zbs** | single-bit — `BCLR`, `BEXT`, `BINV`, `BSET` (+ immediates) |
+| **Zicond** | conditional zero — `CZERO.EQZ`, `CZERO.NEZ` |
 
 ## Code size (`Zcb`)
 
@@ -45,7 +46,7 @@ two-beat memory sequence rather than trapping.
 ## Privileged ISA
 
 Machine mode is always present. The `SECURE` configuration adds User mode and
-the `N` user-trap extension. See
+user-level traps (the withdrawn `N` draft). See
 [Privilege & Security](privilege-and-security.md) and [CSRs](csrs.md).
 
 ## Conformance
