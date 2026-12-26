@@ -425,6 +425,10 @@ module three_sipp_es_core
   logic [XLEN-1:0] alu_y;
   three_sipp_es_alu u_alu (.op(d_alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
 
+  // Own adder for the load/store address used by the PMP and debug-trigger
+  // checks, so those do not wait for the ALU result mux.
+  (* keep = "true" *) wire [XLEN-1:0] ea = op1 + id_imm;
+
   logic br_taken;
   three_sipp_es_branch u_br (.br_op(d_br_op), .a(op1), .b(op2), .taken(br_taken));
 
@@ -609,7 +613,7 @@ module three_sipp_es_core
   // Data access checked by the PMP: loads/stores use the ALU address; AMO / LR /
   // SC address memory with rs1 (op1) and are checked the same way (LR = read,
   // SC = write, AMO<op> = read + write, reported as a store/AMO access fault).
-  wire [XLEN-1:0] ls_addr = amo_valid ? op1 : alu_y;
+  wire [XLEN-1:0] ls_addr = amo_valid ? op1 : ea;
   wire            ls_re   = d_mem_re | (amo_valid & !is_sc);
   wire            ls_we   = d_mem_we | (amo_valid & !is_lr);
   generate if (SECURE) begin : g_pmp
@@ -670,9 +674,9 @@ module three_sipp_es_core
         // load/store (address) match
         if (((slot_load(tdata1[tg])  && trig_mem_re) ||
              (slot_store(tdata1[tg]) && trig_mem_we)) &&
-            (alu_y == tdata2[tg])) begin
+            (ea == tdata2[tg])) begin
           if (!trig_exec && !trig_ldst) begin
-            trig_ldst = 1'b1; trig_action_w = slot_action(tdata1[tg]); trig_tval_w = alu_y;
+            trig_ldst = 1'b1; trig_action_w = slot_action(tdata1[tg]); trig_tval_w = ea;
           end
           trig_fire_mask[tg] = 1'b1;
         end
@@ -874,13 +878,18 @@ module three_sipp_es_core
   end
 
   // ---- branch-predictor update signals (driven from X) ---------------------
-  always_comb begin
-    bp_upd_en     = fx_valid && !ex_freeze && !ex_trap && (d_is_branch || d_is_jal);
-    bp_upd_taken  = br_actual_taken;
-    bp_upd_pc     = fx_pc;
-    bp_upd_target = btgt;                 // branch/jal are PC-relative
-    bp_upd_isjal  = d_is_jal;
-    bp_upd_ghist  = fx_ghist;
+  // Registered: the predictor tables are written one cycle after the branch
+  // resolves, which takes their logic off the trap-decision path.  Only
+  // prediction timing changes; X still checks every prediction.
+  logic bp_upd_cond;
+  always_ff @(posedge clk) begin
+    bp_upd_en     <= !rst && fx_valid && !ex_freeze && !ex_trap && (d_is_branch || d_is_jal);
+    bp_upd_cond   <= d_is_branch;
+    bp_upd_taken  <= br_actual_taken;
+    bp_upd_pc     <= fx_pc;
+    bp_upd_target <= btgt;                // branch/jal are PC-relative
+    bp_upd_isjal  <= d_is_jal;
+    bp_upd_ghist  <= fx_ghist;
   end
 
   // ---- branch-predictor state update (BHT gshare + BTB + GHR) --------------
@@ -895,7 +904,7 @@ module three_sipp_es_core
         for (bi = 0; bi < BHT_ENTRIES; bi = bi + 1) bht[bi] = 2'b01;       // weakly N-T (blocking: Verilator 5.020 BLKLOOPINIT)
         for (bi = 0; bi < BTB_ENTRIES; bi = bi + 1) btb_valid[bi] = 1'b0;
       end else if (bp_upd_en) begin
-        if (d_is_branch) begin   // conditional: train the 2-bit counter + history
+        if (bp_upd_cond) begin   // conditional: train the 2-bit counter + history
           if (bp_upd_taken) bht[bht_wr_idx] <= (bht[bht_wr_idx]==2'b11) ? 2'b11 : bht[bht_wr_idx]+2'b01;
           else              bht[bht_wr_idx] <= (bht[bht_wr_idx]==2'b00) ? 2'b00 : bht[bht_wr_idx]-2'b01;
           ghist <= {ghist[GHR_BITS-2:0], bp_upd_taken};
