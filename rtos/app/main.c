@@ -106,7 +106,10 @@ static void vWorker( void *pv )
             g_worker_ticks_seen = (uint32_t) now;
             if( reports < 6 )
             {
+                /* one line, not interleaved with the tasks that preempt this one */
+                taskENTER_CRITICAL();
                 uart_puts( "[W]run@" ); uart_putdec( (int32_t) now ); uart_putc( '\n' );
+                taskEXIT_CRITICAL();
                 reports++;
             }
         }
