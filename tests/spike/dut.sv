@@ -3,18 +3,24 @@ module dut #(parameter bit SECURE = 0, LOAD_STALL = 1, ZB = 1, DEBUG = 1, TRIGGE
              parameter int NPMP = 8, BTB_TGTW = 31, BTB_TAGW = 11) (
   input wire clk, rst, input wire [2:0] irq,      // external, software, timer
   output wire rv, output wire [31:0] rpc, rin, output wire rwe, output wire [4:0] rrd, output wire [31:0] rval,
-  output logic rtrap, rirq, output logic [2:0] rmip,   // it trapped; an interrupt was taken after it; the lines it saw
+  output logic rtrap, rirq, output logic [2:0] rmip, rimip, rhigh,   // it trapped; an interrupt was taken before it; lines: seen by it, at the interrupt, high all the time
   output logic wv, output logic [31:0] wa, wd, output logic [3:0] wb,
   output wire [1:0] c_prv, output wire [31:0] c_mstatus, c_mie, c_mtvec, c_mscratch, c_mepc, c_mcause, c_mtval,
   output wire [2:0] c_mseccfg, output wire [63:0] c_pmpcfg, output wire [31:0] c_pmpaddr [0:7]);
   wire [31:0] ia, da, dw; wire dre, dwe, ien; wire [3:0] dbe; logic [31:0] ir, dr;
+  logic [2:0] irq_d, high; wire go = c.x_commit && !c.mem_beat_stall;
   logic [31:0] mem [0:65535] /*verilator public_flat_rw*/;
   always_ff @(posedge clk) begin
     if (ien) ir <= mem[ia[17:2]];
     dr <= dre ? mem[da[17:2]] : 32'hDEAD_BEEF;        // garbage unless requested
     if (dwe && !rst) for (int i = 0; i < 4; i++) if (dbe[i]) mem[da[17:2]][8*i +: 8] <= dw[8*i +: 8];
     wv <= dwe && !rst; wa <= da; wd <= dw; wb <= dbe;
-    if (!c.mem_beat_stall) begin rtrap <= c.ex_trap; rirq <= c.take_irq; rmip <= irq; end
+    if (!c.mem_beat_stall) begin rtrap <= c.ex_trap; rmip <= irq; end
+    // an interrupt replaces the instruction in X; the next one that retires is the first of the handler
+    irq_d <= irq;                                     // the lines that the registered request was made from
+    if (c.take_irq) begin rirq <= 1'b1; rimip <= irq_d; end else if (rv || rst) rirq <= 1'b0;
+    // lines that were high in every cycle since the instruction before this one left X
+    high <= go ? irq : high & irq; if (go) rhigh <= high & irq;
   end
   three_sipp_es_core #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .ZB(ZB), .DEBUG(DEBUG), .TRIGGERS(TRIGGERS), .HPM(HPM), .FAST_DIV(FAST_DIV),
     .NPMP(NPMP), .BTB_TGTW(BTB_TGTW), .BTB_TAGW(BTB_TAGW), .SMALL(SMALL)) c (.clk, .rst, .imem_addr(ia), .imem_en(ien), .imem_rdata(ir),

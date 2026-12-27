@@ -17,6 +17,7 @@ Every test run on the present core (RTL `6326e65`). "Formal" means that the chec
 | Upstream `riscv-tests` `d11abcf` | simulation | 112 of 113 |  |
 | Random Machine-mode programs in lockstep with an instruction-set model, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
 | Random Machine-mode programs in lockstep with `LOAD_STALL=0` | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random programs compared with Spike, traps and interrupts included (RTL `18a3d91`) | simulation | 2,050,000 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | `riscv-formal`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 10 cycles (24 for `liveness`) | [formal_secure0.txt](tests/results/formal_secure0.txt) |
 | CoreMark and Dhrystone at 105 MHz | board | validated | [results](fpga/arty_bench/results/) |
 | **`SECURE=1`** (User mode, 8-region PMP) |  |  |  |
@@ -24,6 +25,7 @@ Every test run on the present core (RTL `6326e65`). "Formal" means that the chec
 | RISC-V architecture tests | simulation | 273 of 273 | [certification_secure1.txt](tests/results/certification_secure1.txt) |
 | Upstream `riscv-tests` | simulation | 113 of 113 |  |
 | Random Machine-mode programs in lockstep, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random Machine- and User-mode programs with PMP and Smepmp rules compared with Spike (RTL `18a3d91`) | simulation | 2,031,732 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | `riscv-formal`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (28 for `liveness`) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
 | **Compact configuration** |  |  |  |
@@ -31,6 +33,7 @@ Every test run on the present core (RTL `6326e65`). "Formal" means that the chec
 | RISC-V architecture tests | simulation | 165 of 165 | [certification_compact.txt](tests/results/certification_compact.txt) |
 | Upstream `riscv-tests` | simulation | 76 pass; 37 test options it leaves out |  |
 | Random Machine-mode programs in lockstep, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random Machine- and User-mode programs compared with Spike (RTL `18a3d91`) | simulation | 2,050,000 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
 | `riscv-formal`: consistency, RV32IMC, `liveness` | formal | 78 of 78 within 12 cycles (26 for `liveness`) | [formal_compact.txt](tests/results/formal_compact.txt) |
 | Default and compact netlists unchanged by the divide fix | netlist comparison | identical |  |

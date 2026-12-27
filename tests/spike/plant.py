@@ -2,7 +2,7 @@
 import sys,os,shutil
 R,O=sys.argv[1:3]
 C='three_sipp_esr_core.sv'; S='common/three_sipp_esr_csr.sv'; P='common/three_sipp_esr_pmp.sv'
-B=[('epc_irq','s',C,"tq_epc   <= ex_trap ? fx_pc    : x_next_pc;","tq_epc   <= fx_pc;"),
+B=[('epc_irq','s',C,"tq_epc   <= fx_pc;","tq_epc   <= irq_now ? x_next_pc : fx_pc;"),
 ('mprv','s',S,"(U_MODE && mstatus[17]) ? (mstatus[12:11]==2'b11) : (priv==2'b11)","(priv==2'b11)"),
 ('tor_end','s',P,"(aw >= pa_prev) && (aw < pa)","(aw >= pa_prev) && (aw <= pa)"),
 ('irq_prio','d',S,"(mip[3]  & mie[3])  ? 4'd3  : 4'd7","(mip[7]  & mie[7])  ? 4'd7  : 4'd3"),
@@ -12,6 +12,10 @@ B=[('epc_irq','s',C,"tq_epc   <= ex_trap ? fx_pc    : x_next_pc;","tq_epc   <= f
 ('mul_sign','d',C,"wire signed [16:0] mul_bh = {mul_sb & op2[31], op2[31:16]};","wire signed [16:0] mul_bh = {1'b0, op2[31:16]};"),
 ('div_keep','s',C," && !(MD_CAN_WAIT && md_have)",""),
 ('mret_mpie','c',S,"mstatus[MIE_BIT]  <= mstatus[MPIE_BIT];","mstatus[MIE_BIT]  <= 1'b1;"),
+('stale_pmp','s',C,"!use_stall && !mem_beat_stall && !csr_wait;","!use_stall && !mem_beat_stall;"),
+('irq_late','d',C,"((csr_we_eff || irq_csr_q) && !dbg_mode)","(csr_we_eff && !dbg_mode)"),
+('mtval_c','c',C,"((fx_len == 3'd2) ? 32'b0 : fx_instr)","fx_instr"),
+('irq_squash','d',C,"!x_stall && !to_debug_now && !irq_now;","!x_stall && !to_debug_now;"),
 ('fencei','d',C,"redirect = ex_trap || take_irq || is_uret || d_is_mret || is_fencei ||","redirect = ex_trap || take_irq || is_uret || d_is_mret ||")]
 for n,c,f,a,b in B:
     s=open(f'{R}/{f}').read()

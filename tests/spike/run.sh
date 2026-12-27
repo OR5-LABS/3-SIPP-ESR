@@ -12,5 +12,5 @@ one(){ # name, configuration d|s|c, RTL
     c) G="-GSECURE=1 -GZB=0 -GDEBUG=0 -GTRIGGERS=0 -GHPM=0 -GNPMP=0 -GFAST_DIV=1 -GSMALL=1 -GBTB_TGTW=19 -GBTB_TAGW=11" D="-DSECURE=1 -DCPT=1";; esac
   bash "$H/build.sh" "$S" "$B" "$W/$1" "$H" "$G -I$3 -I$3/common $L" "$D" && { echo "== $1"; "$W/$1/sim" $a $n $N; }; }
 R=$(realpath "$H/../../rtl")
-if [ "${7:-}" = plant ]; then python3 "$H/plant.py" "$R" "$W/rtl" | while read -r b c; do one $b $c "$W/rtl/$b" 2>&1 | grep -aE '^==|^OK|DIFFERENCE seed' | head -2; done
+if [ "${7:-}" = plant ]; then python3 "$H/plant.py" "$R" "$W/rtl" | while read -r b c; do one $b $c "$W/rtl/$b" 2>&1 < /dev/null | grep -aE '^==|^OK|DIFFERENCE seed' | head -2; done
 else one default d "$R"; one secure s "$R"; one compact c "$R"; fi
