@@ -1,0 +1,94 @@
+riscv-formal c992aa6, bounded checks, 3-SIPP-ESR, compact configuration (parameters of rtl/three_sipp_esr_compact.svh)
+RTL commit 6326e65. OSS CAD Suite 2026-12-26, solver boolector.
+Result: 78 of 78 pass (7 consistency, 70 RV32IMC instruction checks, liveness).
+
+PASS means: no counterexample within the depth, from reset, for any program and any memory contents.
+It is not an unbounded proof. Depth: 12 cycles, 26 for liveness.
+
+Two divides in a row, the second at the checked cycle, are reachable at this depth.
+
+How the core was connected: on a verification copy of the RTL that is identical to the RTL with the
+formal option off. The arithmetic of multiply and divide is replaced there by the alternative
+operations of riscv-formal, so these checks cover the pipeline around both units, not their
+arithmetic; the replaced divider takes a different time for different operands, like the real one.
+Harness: 5-SIPP-ESR repository, verif/formal.
+
+check, result, CPU seconds
+ill_ch0 PASS 6
+causal_ch0 PASS 22
+cover PASS 31
+insn_mul_ch0 PASS 13
+insn_mulh_ch0 PASS 6
+insn_div_ch0 PASS 44
+insn_divu_ch0 PASS 43
+insn_mulhsu_ch0 PASS 14
+insn_mulhu_ch0 PASS 14
+pc_bwd_ch0 PASS 5
+insn_rem_ch0 PASS 44
+insn_remu_ch0 PASS 43
+unique_ch0 PASS 5
+reg_ch0 PASS 94
+pc_fwd_ch0 PASS 204
+insn_and_ch0 PASS 9
+insn_add_ch0 PASS 14
+insn_addi_ch0 PASS 14
+insn_andi_ch0 PASS 13
+insn_auipc_ch0 PASS 20
+insn_beq_ch0 PASS 26
+insn_bge_ch0 PASS 17
+insn_bgeu_ch0 PASS 18
+insn_blt_ch0 PASS 16
+insn_bltu_ch0 PASS 17
+insn_bne_ch0 PASS 18
+insn_c_add_ch0 PASS 20
+insn_c_addi16sp_ch0 PASS 19
+insn_c_addi4spn_ch0 PASS 16
+insn_c_and_ch0 PASS 8
+insn_c_andi_ch0 PASS 8
+insn_c_addi_ch0 PASS 23
+insn_c_beqz_ch0 PASS 16
+insn_c_bnez_ch0 PASS 16
+insn_c_jalr_ch0 PASS 7
+insn_c_j_ch0 PASS 20
+insn_c_jal_ch0 PASS 19
+insn_c_jr_ch0 PASS 7
+insn_c_li_ch0 PASS 7
+insn_c_lui_ch0 PASS 8
+insn_c_mv_ch0 PASS 11
+insn_c_lw_ch0 PASS 17
+insn_c_lwsp_ch0 PASS 14
+insn_c_or_ch0 PASS 8
+insn_c_slli_ch0 PASS 16
+insn_c_srai_ch0 PASS 18
+insn_c_srli_ch0 PASS 19
+insn_c_sub_ch0 PASS 15
+insn_c_sw_ch0 PASS 20
+insn_c_xor_ch0 PASS 8
+insn_c_swsp_ch0 PASS 15
+insn_jalr_ch0 PASS 8
+insn_jal_ch0 PASS 18
+insn_lb_ch0 PASS 15
+insn_lbu_ch0 PASS 18
+insn_lhu_ch0 PASS 15
+insn_lh_ch0 PASS 16
+insn_lui_ch0 PASS 7
+insn_ori_ch0 PASS 8
+insn_or_ch0 PASS 9
+insn_lw_ch0 PASS 13
+insn_sb_ch0 PASS 15
+insn_sll_ch0 PASS 18
+insn_sh_ch0 PASS 23
+insn_slli_ch0 PASS 17
+insn_slt_ch0 PASS 11
+insn_sltiu_ch0 PASS 7
+insn_slti_ch0 PASS 20
+insn_sltu_ch0 PASS 10
+insn_sra_ch0 PASS 14
+insn_srai_ch0 PASS 15
+insn_srl_ch0 PASS 15
+insn_srli_ch0 PASS 18
+insn_sub_ch0 PASS 14
+insn_sw_ch0 PASS 18
+insn_xori_ch0 PASS 10
+insn_xor_ch0 PASS 19
+liveness_ch0 PASS 13

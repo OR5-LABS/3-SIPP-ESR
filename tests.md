@@ -32,6 +32,7 @@ Every test run on the present core (RTL `6326e65`). "Formal" means that the chec
 | Upstream `riscv-tests` | simulation | 76 pass; 37 test options it leaves out |  |
 | Random Machine-mode programs in lockstep, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
+| `riscv-formal`: consistency, RV32IMC, `liveness` | formal | 78 of 78 within 12 cycles (26 for `liveness`) | [formal_compact.txt](tests/results/formal_compact.txt) |
 | Default and compact netlists unchanged by the divide fix | netlist comparison | identical |  |
 | CoreMark and Dhrystone at 110 MHz | board | validated | [compact](fpga/arty_bench/results/compact/) |
 
