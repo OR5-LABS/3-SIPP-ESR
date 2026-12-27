@@ -23,7 +23,7 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 
 | | |
 | :--- | :--- |
-| **ISA** | `RV32IMACB_Zicsr_Zcb_Zbc_Zifencei` |
+| **ISA** | `RV32IMACB_Zicsr_Zicntr_Zifencei_Zbc_Zicond_Zcb` |
 | **Pipeline** | 3-stage in-order (`Fetch` → `Decode-Execute` → `Memory-Writeback`) |
 | **Branch Prediction** | 256-entry gshare + 128-entry BTB + Return Address Stack (RAS) |
 | **Forwarding & Hazards**| WB→EX forwarding of ALU results; a load, atomic or multiply used by the very next instruction costs one stall cycle |
@@ -47,7 +47,7 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 - **Hardware-Resolved Misalignment:** Unaligned memory accesses complete natively in hardware across two memory beats without raising software traps.
 - **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and Debug Module (0.13 spec) supporting halt, register and memory inspection, resume, and single-step.
 - **FreeRTOS Preemptive Multi-Tasking:** FreeRTOS port with a five-stage simulation test suite (see below).
-- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator (full regression) and Icarus Verilog (smoke test).
+- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T.
 
 
 ---
@@ -78,6 +78,24 @@ Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `68a49c3`), code and 
 CoreMark ran 5,250 iterations (13.3 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
 
 Detailed results: **[tests.md](tests.md)**
+
+---
+
+## Verification
+
+RTL commit `68a49c3`. All tests are simulations except the last line.
+
+| Test | Result |
+| :--- | :--- |
+| RISC-V certification tests | **192 of 192**; `SECURE=1` **273 of 273**; compact 165 of 165 |
+| Random programs in lockstep with an instruction-set model | 2,000,000 instructions in each of the default, `SECURE`, `LOAD_STALL=0` and compact configurations, 0 mismatches |
+| Upstream `riscv-tests` | 112 of 113; `SECURE=1` 113 of 113; compact 76 pass, 37 need options it leaves out |
+| Repository regression and FreeRTOS suite | all entries pass |
+| Arty A7-100T | CoreMark and Dhrystone validated at 105 MHz (default configuration) |
+
+Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Failing `riscv-tests` need features the configuration does not have; each is listed in [tests.md](tests.md).
+
+Not covered: the certification suite has no tests for Smepmp, triggers and debug. The `SECURE` build has not been run on the board. Formal checks with `riscv-formal` are in progress and not counted here. Details and logs: [tests.md](tests.md), [tests/results/](tests/results/).
 
 ---
 
