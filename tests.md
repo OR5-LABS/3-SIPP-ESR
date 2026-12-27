@@ -4,6 +4,39 @@ Full pass/fail results for all verification suites. Recorded with **Verilator 5.
 
 ---
 
+## Test Summary
+
+Every test run on the present core (RTL `6326e65`). "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
+
+| Test | Method | Result | Record |
+| :--- | :--- | :--- | :--- |
+| **Default configuration** |  |  |  |
+| Smoke, co-simulation, trace, Zcb, triggers, debug, AXI bridge, FPGA top and 24 directed programs (`run_tests.sh`) | simulation | all entries pass |  |
+| FreeRTOS, five stages | simulation | pass, negative controls caught | [README.md](rtos/README.md) |
+| RISC-V architecture tests, `riscv-arch-test` `ff048d2`, Sail 0.17.1 | simulation | 192 of 192 | [certification_secure0.txt](tests/results/certification_secure0.txt) |
+| Upstream `riscv-tests` `d11abcf` | simulation | 112 of 113 |  |
+| Random Machine-mode programs in lockstep with an instruction-set model, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random Machine-mode programs in lockstep with `LOAD_STALL=0` | simulation | 2,000,000 instructions, 0 mismatches |  |
+| `riscv-formal`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 10 cycles (24 for `liveness`) | [formal_secure0.txt](tests/results/formal_secure0.txt) |
+| CoreMark and Dhrystone at 105 MHz | board | validated | [results](fpga/arty_bench/results/) |
+| **`SECURE=1`** (User mode, 8-region PMP) |  |  |  |
+| Privileged-architecture programs (`build.sh priv`) | simulation | 24 of 24 |  |
+| RISC-V architecture tests | simulation | 273 of 273 | [certification_secure1.txt](tests/results/certification_secure1.txt) |
+| Upstream `riscv-tests` | simulation | 113 of 113 |  |
+| Random Machine-mode programs in lockstep, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| `riscv-formal`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (28 for `liveness`) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
+| Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
+| **Compact configuration** |  |  |  |
+| Smoke and 17 directed programs, FreeRTOS suite | simulation | all pass |  |
+| RISC-V architecture tests | simulation | 165 of 165 | [certification_compact.txt](tests/results/certification_compact.txt) |
+| Upstream `riscv-tests` | simulation | 76 pass; 37 test options it leaves out |  |
+| Random Machine-mode programs in lockstep, divide sequences frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
+| Default and compact netlists unchanged by the divide fix | netlist comparison | identical |  |
+| CoreMark and Dhrystone at 110 MHz | board | validated | [compact](fpga/arty_bench/results/compact/) |
+
+---
+
 ## Simulation & RTL Tests
 
 | Test | What it checks | Result |
