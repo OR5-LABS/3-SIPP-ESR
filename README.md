@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.76-0969da" alt="CoreMark/MHz"/>
   <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
   <img src="https://img.shields.io/badge/Artix--7-105%20MHz-0969da" alt="Artix-7 clock"/>
-  <img src="https://img.shields.io/badge/Certification-273%2F273-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/riscv--arch--test-273%2F273-2ea44f" alt="riscv-arch-test"/>
   <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
 </p>
 
@@ -49,7 +49,7 @@
 
 - **Synchronous Memory Interface:** The address is presented one clock before the data, so instruction and data memories are ordinary rising-edge block RAM (or SRAM macros) with no wait states and no half-cycle paths.
 - **Few Stalls:** A load, atomic or multiply costs one extra cycle only when the next instruction uses its result. Divides take 3 to 20 cycles, misaligned accesses one extra beat, atomic read-modify-writes two.
-- **Comprehensive Standard Extensions:** Complete support for `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (`Zba`/`Zbb`/`Zbs`), `Zbc`, `Zicond`, `Zcb`, and `Zifencei`.
+- **Standard extensions:** `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (`Zba`/`Zbb`/`Zbs`), `Zbc`, `Zicond`, `Zcb`, and `Zifencei`.
 - **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` configuration adds Machine + User privilege rings, and an 8-region PMP unit with Smepmp rules. User-level trap delegation (the withdrawn `N` draft) is a separate option, off by default.
 - **Hardware Breakpoint / Watchpoint Triggers:** Two `Sdtrig` (`mcontrol6`) triggers, each usable as an instruction-address breakpoint or a load/store address watchpoint (equal match), raising a breakpoint exception or entering Debug Mode.
 - **Hardware-Resolved Misalignment:** Unaligned memory accesses complete natively in hardware across two memory beats without raising software traps.
@@ -95,7 +95,7 @@ The compact configuration has its own guide: [docs/configuration.md](docs/config
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **192 / 192**; `SECURE=1` **273 / 273**; compact **165 / 165** |
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **192 / 192**; `SECURE=1` **273 / 273**; compact **165 / 165** |
 | Random-instruction lockstep against a reference model | 2 million instructions per configuration, 0 mismatches |
 | Divide handshake, proof by induction | proven for all configurations |
 | Upstream `riscv-tests` | 112 / 113; `SECURE=1` 113 / 113 |

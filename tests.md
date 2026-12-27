@@ -1,6 +1,6 @@
 # Test Results
 
-Full pass/fail results for all verification suites. Recorded against **Verilator 5.020** and **RISC-V GCC 13.2**. The regression output is also captured in `tests/expected.txt` and checked by `./run_tests.sh`.
+Full pass/fail results for all verification suites. Recorded with **Verilator 5.036** and **RISC-V GCC 14.2.0**. The regression output is also captured in `tests/expected.txt` and checked by `./run_tests.sh`.
 
 ---
 
@@ -119,11 +119,11 @@ Details: [`rtos/README.md`](rtos/README.md).
 
 Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `68a49c3`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 105 MHz | Previous RTL, at 20 MHz |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark | 2.913 (58.3) |
-| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark | not measured |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS | 1.659 (33.2) |
+| Benchmark | Per MHz | At 105 MHz |
+| :--- | :---: | :---: |
+| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark |
+| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS |
 
 CoreMark ran 5,250 iterations (13.3 s) with the unmodified EEMBC sources.
 
