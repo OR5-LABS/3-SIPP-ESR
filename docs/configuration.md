@@ -58,10 +58,39 @@ Enable the secure configuration with the `SECURE` parameter of `three_sipp_es_co
 | `rtos` | FreeRTOS preemptive multitasking demo |
 | `clean` | remove build artifacts |
 
+See [Getting Started](getting-started.md) to run them.
+
 ## Compact configuration
 
 `SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=0 BTB_BITS=5 BHT_BITS=6` leaves
-RV32IMAC with Machine and User mode, without memory protection. It is covered by random
-co-simulation. Its area and clock have not been measured yet.
+RV32IMAC with Machine and User mode, **without memory protection**. It is covered by random
+co-simulation and `riscv-tests`. In simulation it reaches 3.575 CoreMark/MHz (`rv32imc`) and
+1.489 DMIPS/MHz. Its clock has not been measured and it has not been run on the board.
 
-See [Getting Started](getting-started.md) to run them.
+## Area by option
+
+Core alone, synthesis only (Vivado 2023.2, Artix-7), RTL commit `5c6d78f`. These are not
+placed-and-routed figures, and no clock was measured for them. Each uses 4 DSP blocks.
+
+| Configuration | LUTs | Registers |
+| :--- | :---: | :---: |
+| **Compact** | **2,767** | 1,185 |
+| Compact, no branch predictor (`BPRED=0`) | 2,463 | 1,015 |
+| Compact with 4 PMP entries (`NPMP=4`) | 3,838 | 1,407 |
+| Default (`SECURE=0`) | 5,309 | 1,897 |
+| `SECURE=1` | 6,482 | 2,274 |
+
+Effect of removing one option from `SECURE=1`:
+
+| Option | LUTs | Registers |
+| :--- | :---: | :---: |
+| `NPMP=0` | -1,052 | -370 |
+| `ZB=0` | -526 | -42 |
+| `FAST_DIV=0` | -234 | -63 |
+| `BTB_BITS=5 BHT_BITS=6` | -199 | -96 |
+| `TRIGGERS=0` | -158 | -119 |
+| `DEBUG=0` | -91 | -102 |
+| `HPM=0` | **+275** | -285 |
+
+`HPM=0` alone came out larger in LUTs although it removes 285 registers; the cause has not been
+investigated. Raw output: [area_sweep.txt](https://github.com/OR5-LABS/3-SIPP-ESR/blob/main/tests/results/area_sweep.txt).
