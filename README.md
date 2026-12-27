@@ -61,6 +61,17 @@ Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-
 | **Core** (default, `SECURE=0`, `LOAD_STALL=1`) | 5,097 | 1,753 | 0 | 4 |
 | Whole benchmark design (core, 96 KB RAM, UART) | 5,164 | 1,888 | 24 | 4 |
 
+**Compact configuration** (RV32IMAC, Machine and User mode, interrupts; no PMP, bit manipulation, triggers, debug or event counters), measured on the same board at **110 MHz** (RTL commit `7d4cf72`, WNS +0.153 ns, WHS +0.059 ns):
+
+| | Default, 105 MHz | Compact, 110 MHz |
+| :--- | :---: | :---: |
+| Core LUTs / registers / DSP | 5,097 / 1,753 / 4 | **2,926 / 1,151 / 4** |
+| CoreMark/MHz, `rv32im` | 3.755 | 3.755 (413.1 CoreMark) |
+| CoreMark/MHz, `rv32imc` | 3.605 | 3.605 |
+| DMIPS/MHz | 1.725 | 1.725 (189.7 DMIPS) |
+
+Logs: [fpga/arty_bench/results/compact/](fpga/arty_bench/results/compact/). Parameters and trade-offs: [docs/configuration.md](docs/configuration.md#compact-configuration).
+
 The `SECURE` configuration has not been implemented on the FPGA. Report: [implementation_105MHz.txt](fpga/arty_bench/results/implementation_105MHz.txt).
 
 ---
@@ -91,7 +102,7 @@ RTL commit `68a49c3`. All tests are simulations except the last line.
 | Random programs in lockstep with an instruction-set model | 2,000,000 instructions in each of the default, `SECURE`, `LOAD_STALL=0` and compact configurations, 0 mismatches |
 | Upstream `riscv-tests` | 112 of 113; `SECURE=1` 113 of 113; compact 76 pass, 37 need options it leaves out |
 | Repository regression and FreeRTOS suite | all entries pass |
-| Arty A7-100T | CoreMark and Dhrystone validated at 105 MHz (default configuration) |
+| Arty A7-100T | CoreMark and Dhrystone validated at 105 MHz (default) and 110 MHz (compact) |
 
 Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Failing `riscv-tests` need features the configuration does not have; each is listed in [tests.md](tests.md).
 
