@@ -2,7 +2,7 @@
 # ============================================================================
 # 3-SIPP-ESR build & test driver (Verilator).
 #
-#   ./build.sh [sim|cosim|rvfi|zcb|trig|directed|debug|trigger|priv|axi|rtos|rtos-suite|fpga|clean]
+#   ./build.sh [sim|cosim|rvfi|zcb|trig|directed|compact|debug|trigger|priv|axi|rtos|rtos-suite|fpga|clean]
 #
 # 3-SIPP-ESR is a 3-stage in-order RV32IMAC(+B, Zcb) core. The datapath leaf
 # cells (ALU / muldiv / regfile / CSR / RVC / immgen / branch / decoder / PMP)
@@ -128,7 +128,13 @@ if [[ "$ACTION" == "trigger" ]]; then
   exit 0
 fi
 
-if [[ "$ACTION" == "directed" ]]; then
+# "compact" = smoke + directed programs on the compact configuration (rtl/three_sipp_esr_compact.svh).
+# Left out: pmp_* (that configuration has no PMP) and soc_mstatus_mpp (it is for a core
+# without User mode).
+DEF=()
+if [[ "$ACTION" == "compact" ]]; then DEF=(-DTHREE_SIPP_ES_COMPACT); fi
+
+if [[ "$ACTION" == "directed" || "$ACTION" == "compact" ]]; then
   # One small program per bug found by random co-simulation or review (sw/directed).
   # soc_* run on the default SoC (they need the CLINT), socs_* on the SECURE SoC, the
   # others on the SECURE core.
@@ -147,17 +153,22 @@ if [[ "$ACTION" == "directed" ]]; then
       "$PY" sw/bin2hex.py "$o.bin" "$o.hex" > /dev/null
     else cp "tests/hex/$t.hex" "$o.hex"; fi
   done
-  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_priv -I"$C" -I"$R" \
+  "$VRL" "${DEF[@]}" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_priv -I"$C" -I"$R" \
     "${CELLS[@]}" "$R/three_sipp_esr_core.sv" tb/tb_three_sipp_es_priv.sv
-  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es -I"$C" -I"$R" \
+  "$VRL" "${DEF[@]}" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es -I"$C" -I"$R" \
     "${CELLS[@]}" "$DBG" \
     "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" tb/tb_three_sipp_es.sv
-  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps -DTHREE_SIPP_ES_SECURE --Mdir sim/secure -o ../tb_three_sipp_es_secure -I"$C" -I"$R" \
+  "$VRL" "${DEF[@]}" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps -DTHREE_SIPP_ES_SECURE --Mdir sim/secure -o ../tb_three_sipp_es_secure -I"$C" -I"$R" \
     "${CELLS[@]}" "$DBG" \
     "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" tb/tb_three_sipp_es.sv
+  if [[ "$ACTION" == "compact" ]]; then
+    "$PY" programs/build_smoke.py
+    run_check '^\[TB\] PASS' sim/tb_three_sipp_es +IMEM=programs/build/smoke.hex
+  fi
   fail=0
   for f in sw/directed/*.S; do
     t=$(basename "$f" .S); hex=programs/build/directed/$t.hex
+    [[ "$ACTION" == "compact" && ( $t == pmp_* || $t == soc_mstatus_mpp ) ]] && continue
     if [[ $t == socs_* ]]; then
       sim/tb_three_sipp_es_secure +IMEM="$hex" 2>&1 | grep -q '^\[TB\] PASS' && r=PASS || r=FAIL
     elif [[ $t == soc_* ]]; then
@@ -168,7 +179,7 @@ if [[ "$ACTION" == "directed" ]]; then
     printf "  %-18s %s\n" "$t" "$r"
     [[ $r == PASS ]] || fail=1
   done
-  [[ $fail -eq 0 ]] && echo "directed: ALL PASS" || { echo "directed: FAILURES"; exit 1; }
+  [[ $fail -eq 0 ]] && echo "$ACTION: ALL PASS" || { echo "$ACTION: FAILURES"; exit 1; }
   exit 0
 fi
 

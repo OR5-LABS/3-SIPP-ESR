@@ -8,6 +8,7 @@
 // A store to tohost (0x2000_0000) ends the run: 1 => PASS, else FAIL(code).
 // ============================================================================
 `timescale 1ns/1ps
+`include "three_sipp_esr_compact.svh"
 
 module tb_three_sipp_es_priv;
   logic clk = 1'b0;
@@ -73,7 +74,11 @@ module tb_three_sipp_es_priv;
     end
   end
 
+`ifdef THREE_SIPP_ES_COMPACT
+  three_sipp_es_core #(`THREE_SIPP_ES_COMPACT_PARAMS) u_core (
+`else
   three_sipp_es_core #(.SECURE(1'b1), .USER_TRAPS(1'b1)) u_core (
+`endif
     .clk(clk), .rst(rst),
     .imem_addr(core_iaddr), .imem_en(core_ien), .imem_rdata(imem_rdata),
     .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),

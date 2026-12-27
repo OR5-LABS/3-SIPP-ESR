@@ -14,7 +14,8 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 | `build.sh zcb` | All Zcb compressed instructions; negative control (corrupted expected value) fails with exit code 2 | **PASS** |
 | `build.sh trig` | `Sdtrig` execute-match and store-match triggers: 4 tests covering hit and miss cases | **PASS** |
 | `build.sh trigger` | Triggers that enter Debug Mode, armed over JTAG: PC breakpoint, store watchpoint, two near-miss negative controls | **PASS** |
-| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **22/22 PASS** |
+| `build.sh compact` | Smoke program and 16 directed programs on the compact configuration (no PMP, debug, triggers or bit manipulation) | **PASS** |
+| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **23/23 PASS** |
 | `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step; 60 halts at varying points of a divide loop lose no instruction | **PASS** |
 | `build.sh priv` | 24 SECURE-mode directed tests: U-mode traps, PMP load/store/AMO/fetch faults, Smepmp MML, trigger breakpoints/watchpoints, user-trap delegation, `mtvec` base mode | **24/24 PASS** |
 | `build.sh axi` | AXI4-Lite master bridge against a slave BFM, including SLVERR fault injection | **PASS** |
@@ -38,11 +39,12 @@ Unless noted, each of these fails on an earlier revision of the core.
 | `pmp_cross` | a misaligned load or store that reaches past a permitted region faults |
 | `pmp_fetch_cross` | a 32-bit instruction whose second half is not executable faults |
 | `pmp_tor_lock` | a locked TOR entry also locks the address register below it |
+| `pmp_warl` | `pmpcfg` keeps implemented bits only |
 | `pmp_count` | PMP entries 8..15 do not exist and read 0 |
 | `pmp_span_mtval` | when only the second word of a spanning access is not permitted, `mtval` points at that word |
 | `amo_misaligned` | misaligned atomics trap (cause 4 or 6) and leave memory alone |
 | `csr_unknown` | an access to a CSR that does not exist is illegal; required but unused CSRs read 0 |
-| `csr_warl` | `mstatus`, `mie` and `pmpcfg` keep implemented bits only |
+| `csr_warl` | `mstatus` and `mie` keep implemented bits only |
 | `soc_mstatus_mpp` | without User mode `mstatus.MPP` always reads Machine |
 | `soc_irq_priority` | a pending software interrupt is taken before a timer interrupt |
 | `socs_irq_umode` | machine interrupts are taken in User mode even if `mstatus.MIE` is 0 |
@@ -63,11 +65,15 @@ reference model (0.17.1). Run in simulation (Verilator 5.036) on RTL commit `5c6
 | :--- | :---: | :--- |
 | `SECURE=0` (Machine mode only) | **192/192 PASS** | [certification_secure0.txt](tests/results/certification_secure0.txt) |
 | `SECURE=1` (Machine + User mode, 8 PMP regions) | **273/273 PASS** | [certification_secure1.txt](tests/results/certification_secure1.txt) |
+| Compact (RV32IMAC, Machine + User mode, no PMP) | **165/165 PASS** | [certification_compact.txt](tests/results/certification_compact.txt) |
 
 These are directed tests, not a full verification, and this is our own run, not a certificate.
 Smepmp, the debug triggers and external debug have no tests in the suite. The runner and the
 declared configuration are kept in the 5-SIPP-ESR repository (`verif/act/`, target `esr3`); the
 matching top level is [tests/certification/three_sipp_esr.sv](tests/certification/three_sipp_esr.sv).
+The compact configuration was tested separately; its description is made by
+[mkconfig_compact.py](tests/certification/mkconfig_compact.py). It does not declare `Zcb`: `c.sext.b`,
+`c.sext.h` and `c.zext.h` need `Zbb`, which it leaves out.
 
 ---
 

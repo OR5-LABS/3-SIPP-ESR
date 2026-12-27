@@ -21,6 +21,9 @@ module arty_soc #(
   parameter int BHT_BITS = 8,
   parameter int BTB_BITS = 7,
   parameter int GHR_BITS = 4,
+  parameter int BTB_TGTW = 31,
+  parameter int BTB_TAGW = 11,
+  parameter bit SMALL = 1'b0,
   parameter        MEMFILE    = "firmware.mem"
 )(
   input  wire         clk,
@@ -37,7 +40,7 @@ module arty_soc #(
   wire [3:0]  dmem_be;
   logic [31:0] imem_rdata, dmem_rdata;
 
-  three_sipp_es_core #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .ZB(ZB), .DEBUG(DEBUG), .TRIGGERS(TRIGGERS), .HPM(HPM), .FAST_DIV(FAST_DIV), .NPMP(NPMP), .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS), .GHR_BITS(GHR_BITS)) u_core (
+  three_sipp_es_core #(.SECURE(SECURE), .LOAD_STALL(LOAD_STALL), .ZB(ZB), .DEBUG(DEBUG), .TRIGGERS(TRIGGERS), .HPM(HPM), .FAST_DIV(FAST_DIV), .NPMP(NPMP), .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS), .GHR_BITS(GHR_BITS), .BTB_TGTW(BTB_TGTW), .BTB_TAGW(BTB_TAGW), .SMALL(SMALL)) u_core (
     .clk, .rst, .imem_addr, .imem_en, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
     .dmem_wdata, .dmem_rdata, .irq_timer(1'b0), .irq_soft(1'b0), .irq_ext(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(), .retire_rd_we(), .retire_rd(), .retire_rd_val(),

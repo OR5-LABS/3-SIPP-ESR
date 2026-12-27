@@ -2,8 +2,9 @@
 // The memory and devices are modelled in vtop.cpp.
 // Copy over verif/tb/cores/three_sipp_esr.sv of the 5-SIPP-ESR repository. That version ties
 // imem_en to 1, which is right only for RTL before commit 2d6acdb (no imem_en port).
+`include "three_sipp_esr_compact.svh"
 module vtop #(
-  parameter bit          SECURE   = 1'b0,
+  parameter bit          SECURE   = 1'b0,   // ignored with -DTHREE_SIPP_ES_COMPACT
   parameter logic [31:0] RESET_PC = 32'h8000_0000
 )(
   input  wire        clk, rst,
@@ -17,7 +18,11 @@ module vtop #(
   output wire [31:0] rvfi_mem_addr, rvfi_mem_wdata, rvfi_mem_rdata,
   output wire [3:0]  rvfi_mem_rmask, rvfi_mem_wmask
 );
+`ifdef THREE_SIPP_ES_COMPACT
+  three_sipp_es_core #(`THREE_SIPP_ES_COMPACT_PARAMS, .RESET_PC(RESET_PC)) u_core (
+`else
   three_sipp_es_core #(.SECURE(SECURE), .RESET_PC(RESET_PC)) u_core (
+`endif
     .clk, .rst, .imem_addr, .imem_en, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
     .dmem_wdata, .dmem_rdata, .irq_timer, .irq_soft, .irq_ext,
     .retire_valid(), .retire_pc(), .retire_instr(), .retire_rd_we(), .retire_rd(), .retire_rd_val(),

@@ -16,10 +16,7 @@ _start:
     csrr t2, cycle
     beq  t1, x0, 1f                 # both count
     bgeu t1, t2, 1f
-    li   t0, -1
-    csrw pmpaddr0, t0
-    li   t0, 0x1F
-    csrw pmpcfg0, t0
+    PMP_OPEN
     csrw mstatus, x0
     la   t0, user
     csrw mepc, t0

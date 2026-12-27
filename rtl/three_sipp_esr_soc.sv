@@ -25,6 +25,8 @@
 `else
   `define THREE_SIPP_ES_SOC_IMEM_WRITE 1'b0
 `endif
+// -DTHREE_SIPP_ES_COMPACT selects the compact configuration (three_sipp_esr_compact.svh).
+`include "three_sipp_esr_compact.svh"
 `ifdef THREE_SIPP_ES_SECURE
   `define THREE_SIPP_ES_SOC_SECURE 1'b1
 `else
@@ -115,7 +117,11 @@ module three_sipp_es_soc
   logic [31:0] dm_mem_rdata;
   logic        dm_mem_ready;
 
+`ifdef THREE_SIPP_ES_COMPACT      // the compact configuration (overrides SECURE)
+  three_sipp_es_core #(`THREE_SIPP_ES_COMPACT_PARAMS) u_core (
+`else
   three_sipp_es_core #(.SECURE(SECURE)) u_core (
+`endif
     .clk(clk), .rst(core_rst),
     .imem_addr(core_iaddr), .imem_en(core_ien), .imem_rdata(imem_rdata),
     .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),

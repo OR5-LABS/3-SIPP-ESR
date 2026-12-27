@@ -50,6 +50,7 @@ Enable the secure configuration with the `SECURE` parameter of `three_sipp_es_co
 | `zcb` | directed Zcb test + negative control |
 | `trig` | trigger tests (breakpoint exception) on the default SoC |
 | `trigger` | triggers that enter Debug Mode, armed over JTAG |
+| `compact` | smoke and directed programs on the compact configuration |
 | `directed` | one program per bug found by random co-simulation or review |
 | `debug` | JTAG / Debug-Module self-check, halt during a divide |
 | `priv` | `SECURE`: M/U privilege, user-trap delegation, PMP, Smepmp + trigger tests |
@@ -62,10 +63,45 @@ See [Getting Started](getting-started.md) to run them.
 
 ## Compact configuration
 
-`SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=0 BTB_BITS=5 BHT_BITS=6` leaves
-RV32IMAC with Machine and User mode, **without memory protection**. It is covered by random
-co-simulation and `riscv-tests`. In simulation it reaches 3.575 CoreMark/MHz (`rv32imc`) and
-1.489 DMIPS/MHz. Its clock has not been measured and it has not been run on the board.
+RV32IMAC with Machine and User mode, **without memory protection**, bit manipulation,
+external debug, triggers or event counters. The parameters are in one place,
+`rtl/three_sipp_esr_compact.svh`; compile the SoC with `-DTHREE_SIPP_ES_COMPACT` to use them.
+The default configuration is not affected by any of this.
+
+| | Compact | Source |
+| :--- | :--- | :--- |
+| LUTs / registers, core | **2,948** / 1,151 | quick place and route at 110 MHz |
+| LUTs / registers, whole benchmark design | 3,018 / 1,286 | same run |
+| Clock | 109.4 MHz (WNS -0.052 ns at 110 MHz) | same run; not run on the board yet |
+| CoreMark/MHz | 3.604 (`rv32imc`), 3.755 (`rv32im`) | simulation, 10 iterations |
+| DMIPS/MHz | 1.724 (`rv32im`) | simulation, 20,000 runs |
+
+Per MHz it is as fast as the default configuration: it keeps the 128-entry BTB and the fast
+divider. The area comes from the features left out and from `SMALL=1`, which builds the same
+behaviour with fewer LUTs (no BTB valid bits, no separate PC adders, shared comparators).
+
+| Parameter | Default | Compact | Meaning |
+| :--- | :---: | :---: | :--- |
+| `SMALL` | 0 | 1 | same cycles, fewer LUTs |
+| `BTB_TGTW` | 31 | 19 | stored target bits; a jump out of the current 1 MB region is always mispredicted (correct, but slower) |
+| `BTB_TAGW` | 11 | 11 | partial tag bits; fewer bits cause more false hits |
+
+What each choice costs (area: synthesis only, core alone; speed: simulation):
+
+| Variant of the compact core | LUTs | CoreMark/MHz `rv32imc` | DMIPS/MHz `rv32im` |
+| :--- | :---: | :---: | :---: |
+| **Compact** | 2,952 | 3.604 | 1.724 |
+| `FAST_DIV=0` | 2,732 | 3.604 | 1.704 |
+| `SMALL=0`, full targets | 3,239 | 3.604 | 1.724 |
+| `BTB_BITS=6` (64 entries) | 2,900 | 3.596 | 1.626 |
+| `BTB_BITS=5` (32 entries) | 2,882 | 3.590 | 1.505 |
+| `NPMP=4` | 3,944 | 2.775 | 1.724 |
+| `HPM=1` | 3,502 | 3.604 | 1.724 |
+
+The benchmarks are small programs; larger code gains more from the predictor and may also
+suffer more from the shortened targets. Compressed code with PMP is slower because every
+32-bit instruction that spans two words needs a second PMP lookup: this applies to the
+full-size `SECURE=1` build too (2.775 CoreMark/MHz with `rv32imc`, 3.755 with `rv32im`).
 
 ## Area by option
 
@@ -74,9 +110,9 @@ placed-and-routed figures, and no clock was measured for them. Each uses 4 DSP b
 
 | Configuration | LUTs | Registers |
 | :--- | :---: | :---: |
-| **Compact** | **2,767** | 1,185 |
-| Compact, no branch predictor (`BPRED=0`) | 2,463 | 1,015 |
-| Compact with 4 PMP entries (`NPMP=4`) | 3,838 | 1,407 |
+| First compact version (32-entry BTB, slow divider) | 2,767 | 1,185 |
+| The same, no branch predictor (`BPRED=0`) | 2,463 | 1,015 |
+| The same with 4 PMP entries (`NPMP=4`) | 3,838 | 1,407 |
 | Default (`SECURE=0`) | 5,309 | 1,897 |
 | `SECURE=1` | 6,482 | 2,274 |
 

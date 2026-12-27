@@ -46,7 +46,11 @@ module three_sipp_es_core
   parameter int              NPMP      = 8,     // PMP entries with SECURE (0..8)
   parameter bit              FAST_DIV  = 1'b1,  // 1: 2 quotient bits per cycle, 0: 1 bit, smaller
   // user-level traps with SECURE (medeleg, uret, u* CSRs: the withdrawn N extension)
-  parameter bit              USER_TRAPS = 1'b0
+  parameter bit              USER_TRAPS = 1'b0,
+  // Area options (the defaults are the full-size core)
+  parameter int unsigned     BTB_TGTW  = 31,    // stored target bits [BTB_TGTW:1]; the bits above come from the PC
+  parameter int unsigned     BTB_TAGW  = 11,    // partial tag width (2..)
+  parameter bit              SMALL     = 1'b0   // same behaviour from fewer LUTs, longer paths
 )(
   input  logic              clk,
   input  logic              rst,
@@ -187,9 +191,8 @@ module three_sipp_es_core
   // with no bubble; X checks every prediction.
   localparam int unsigned BHT_ENTRIES = (1 << BHT_BITS);
   localparam int unsigned BTB_ENTRIES = (1 << BTB_BITS);
-  // Partial tag: a wrong hit only costs a misprediction (X checks every prediction,
-  // also on instructions that are not jumps).
-  localparam int unsigned BTB_TAGW    = 11;
+  // Partial tags and targets: a wrong hit or target only costs a misprediction (X checks
+  // every prediction, also on instructions that are not jumps).
   // Word address folded with pc[1]: 4-byte code uses every entry, and compressed
   // code at a 2-byte boundary still gets its own index. pc[1] is part of the tag.
   function automatic logic [BTB_BITS-1:0] btb_idx(input logic [XLEN-1:0] a);
@@ -198,12 +201,12 @@ module three_sipp_es_core
   function automatic logic [BTB_TAGW-1:0] btb_tagf(input logic [XLEN-1:0] a);
     btb_tagf = {a[BTB_BITS+BTB_TAGW:BTB_BITS+2], a[1]};
   endfunction
-  localparam logic [1:0] BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2;
+  localparam logic [1:0] BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2, BT_NONE = 2'd3;
 
   (* ram_style = "distributed" *) logic [1:0]          bht [0:BHT_ENTRIES-1];
   logic [BTB_ENTRIES-1:0]                              btb_valid;
   (* ram_style = "distributed" *) logic [BTB_TAGW-1:0] btb_tag [0:BTB_ENTRIES-1];
-  (* ram_style = "distributed" *) logic [XLEN-1:1]     btb_tgt [0:BTB_ENTRIES-1];
+  (* ram_style = "distributed" *) logic [BTB_TGTW:1]   btb_tgt [0:BTB_ENTRIES-1];
   (* ram_style = "distributed" *) logic [1:0]          btb_typ [0:BTB_ENTRIES-1];
   logic [GHR_BITS-1:0]  ghist;
 
@@ -216,7 +219,8 @@ module three_sipp_es_core
   wire [BTB_BITS-1:0] btb_rd_idx = btb_idx(pc);
   wire [1:0]          bht_rd     = bht[bht_rd_idx];
   wire [1:0]          btb_rd_typ = btb_typ[btb_rd_idx];
-  wire                btb_hit    = BPRED && btb_valid[btb_rd_idx] &&
+  // SMALL: no valid bits, an unused entry has type BT_NONE (which never predicts)
+  wire                btb_hit    = BPRED && (SMALL || btb_valid[btb_rd_idx]) &&
                                    (btb_tag[btb_rd_idx] == btb_tagf(pc));
 
   // predictor-update signals (registered in X, consumed by the update block)
@@ -236,7 +240,13 @@ module three_sipp_es_core
   wire             if_pred_taken  = btb_hit && ((btb_rd_typ == BT_JUMP) ||
                                                 (btb_rd_typ == BT_RET && ras_valid) ||
                                                 (btb_rd_typ == BT_BRANCH && bht_rd[1]));
-  wire [XLEN-1:0]  if_pred_target = {(btb_rd_typ == BT_RET) ? ras_top : btb_tgt[btb_rd_idx], 1'b0};
+  wire [XLEN-1:1]  btb_rd_tgt;
+  generate if (BTB_TGTW < XLEN-1) begin : g_shorttgt
+    assign btb_rd_tgt = {pc[XLEN-1:BTB_TGTW+1], btb_tgt[btb_rd_idx]};
+  end else begin : g_fulltgt
+    assign btb_rd_tgt = btb_tgt[btb_rd_idx];
+  end endgenerate
+  wire [XLEN-1:0]  if_pred_target = {(btb_rd_typ == BT_RET) ? ras_top : btb_rd_tgt, 1'b0};
 
   // ---- fetched word -> instruction -------------------------------------------
   wire [15:0] fetch_half = pc[1] ? imem_rdata[31:16] : imem_rdata[15:0];
@@ -295,8 +305,16 @@ module three_sipp_es_core
   wire        seq_strad  = next_in_hi && !hi_comp;
   wire        seq_same   = next_in_hi &&  hi_comp;
   wire [XLEN-1:2] faddr_p1 = faddr + 30'd1;
-  wire [XLEN-1:0] pc_p2 = pc + 32'd2;
-  wire [XLEN-1:0] pc_p4 = pc + 32'd4;
+  wire [XLEN-1:0] pc_seq;            // address after the instruction being fetched
+  generate if (SMALL) begin : g_pcseq_small
+    // pc[31:2] + 1 is already there: faddr while an instruction straddles, else faddr + 1
+    wire stay = is_comp_f && !pc[1];
+    assign pc_seq = {stay ? pc[XLEN-1:2] : straddle ? faddr : faddr_p1, pc[1] ^ is_comp_f, 1'b0};
+  end else begin : g_pcseq
+    wire [XLEN-1:0] pc_p2 = pc + 32'd2;
+    wire [XLEN-1:0] pc_p4 = pc + 32'd4;
+    assign pc_seq = is_comp_f ? pc_p2 : pc_p4;
+  end endgenerate
 
   logic [XLEN-1:2] faddr_n;
   always_comb begin
@@ -343,7 +361,7 @@ module three_sipp_es_core
         fx_ctr         <= bht_rd;
         straddle       <= seq_strad && !if_pred_taken;
         strad_lo       <= imem_rdata[31:16];
-        pc             <= if_pred_taken ? if_pred_target : is_comp_f ? pc_p2 : pc_p4;
+        pc             <= if_pred_taken ? if_pred_target : pc_seq;
       end
     end
   end
@@ -439,18 +457,32 @@ module three_sipp_es_core
   wire             amo_store = amo_rmw && (mbeat == 2'd1);
   assign mem_beat_stall = mis_b0 || (amo_rmw && (mbeat != 2'd2));
   logic [XLEN-1:0] amo_res;                       // op(old word, rs2)
-  always_comb unique case (xw_amo_f5)
-    5'b00001: amo_res = xw_store_data;                                              // SWAP
-    5'b00000: amo_res = ld_w0 + xw_store_data;                                      // ADD
-    5'b00100: amo_res = ld_w0 ^ xw_store_data;                                      // XOR
-    5'b01100: amo_res = ld_w0 & xw_store_data;                                      // AND
-    5'b01000: amo_res = ld_w0 | xw_store_data;                                      // OR
-    5'b10000: amo_res = ($signed(ld_w0) < $signed(xw_store_data)) ? ld_w0 : xw_store_data; // MIN
-    5'b10100: amo_res = ($signed(ld_w0) > $signed(xw_store_data)) ? ld_w0 : xw_store_data; // MAX
-    5'b11000: amo_res = (ld_w0 < xw_store_data) ? ld_w0 : xw_store_data;            // MINU
-    5'b11100: amo_res = (ld_w0 > xw_store_data) ? ld_w0 : xw_store_data;            // MAXU
-    default:  amo_res = xw_store_data;
-  endcase
+  generate if (SMALL) begin : g_amo_small
+    // one comparator for MIN/MAX/MINU/MAXU: signed operands get their sign bit flipped
+    wire amo_sgn = !xw_amo_f5[3];
+    wire amo_lt  = {ld_w0[31] ^ amo_sgn, ld_w0[30:0]} < {xw_store_data[31] ^ amo_sgn, xw_store_data[30:0]};
+    always_comb unique casez (xw_amo_f5)
+      5'b00000: amo_res = ld_w0 + xw_store_data;                                    // ADD
+      5'b00100: amo_res = ld_w0 ^ xw_store_data;                                    // XOR
+      5'b01100: amo_res = ld_w0 & xw_store_data;                                    // AND
+      5'b01000: amo_res = ld_w0 | xw_store_data;                                    // OR
+      5'b1????: amo_res = (amo_lt ^ xw_amo_f5[2]) ? ld_w0 : xw_store_data;          // MIN[U] / MAX[U]
+      default:  amo_res = xw_store_data;                                            // SWAP
+    endcase
+  end else begin : g_amo
+    always_comb unique case (xw_amo_f5)
+      5'b00001: amo_res = xw_store_data;                                              // SWAP
+      5'b00000: amo_res = ld_w0 + xw_store_data;                                      // ADD
+      5'b00100: amo_res = ld_w0 ^ xw_store_data;                                      // XOR
+      5'b01100: amo_res = ld_w0 & xw_store_data;                                      // AND
+      5'b01000: amo_res = ld_w0 | xw_store_data;                                      // OR
+      5'b10000: amo_res = ($signed(ld_w0) < $signed(xw_store_data)) ? ld_w0 : xw_store_data; // MIN
+      5'b10100: amo_res = ($signed(ld_w0) > $signed(xw_store_data)) ? ld_w0 : xw_store_data; // MAX
+      5'b11000: amo_res = (ld_w0 < xw_store_data) ? ld_w0 : xw_store_data;            // MINU
+      5'b11100: amo_res = (ld_w0 > xw_store_data) ? ld_w0 : xw_store_data;            // MAXU
+      default:  amo_res = xw_store_data;
+    endcase
+  end endgenerate
 
   always_ff @(posedge clk) begin
     if (rst) begin mbeat <= 2'd0; ld_w0 <= 32'b0; end
@@ -517,7 +549,7 @@ module three_sipp_es_core
   (* keep = "true" *) wire [XLEN-1:0] ea = op1 + ea_offs;
 
   logic br_taken;
-  three_sipp_es_branch u_br (.br_op(d_br_op), .a(op1), .b(op2), .taken(br_taken));
+  three_sipp_es_branch #(.SMALL(SMALL)) u_br (.br_op(d_br_op), .a(op1), .b(op2), .taken(br_taken));
 
   // ---- multiply: partial products registered at the end of X (DSP registers),
   // summed in W ---------------------------------------------------------------
@@ -1132,18 +1164,22 @@ module three_sipp_es_core
     // Counters start weakly not-taken; a wrong start value only costs cycles.
     integer bi;
     initial for (bi = 0; bi < BHT_ENTRIES; bi = bi + 1) bht[bi] = 2'b01;
+    if (SMALL) begin : g_btbinit
+      integer bj;
+      initial for (bj = 0; bj < BTB_ENTRIES; bj = bj + 1) btb_typ[bj] = BT_NONE;
+    end
     always_ff @(posedge clk) begin
       if (bp_upd_en && bp_upd_cond) bht[bht_wr_idx] <= ctr_n;
       if (bp_upd_en && bp_upd_taken) begin
         btb_tag[btb_wr_idx] <= btb_tagf(bp_upd_pc);
-        btb_tgt[btb_wr_idx] <= bp_upd_target[XLEN-1:1];
+        btb_tgt[btb_wr_idx] <= bp_upd_target[BTB_TGTW:1];
         btb_typ[btb_wr_idx] <= bp_upd_ret ? BT_RET : bp_upd_cond ? BT_BRANCH : BT_JUMP;
       end
       if (rst) begin
         ghist <= '0; btb_valid <= '0;
       end else if (bp_upd_en) begin
         if (bp_upd_cond)  ghist <= {ghist[GHR_BITS-2:0], bp_upd_taken};
-        if (bp_upd_taken) btb_valid[btb_wr_idx] <= 1'b1;
+        if (bp_upd_taken && !SMALL) btb_valid[btb_wr_idx] <= 1'b1;
       end
     end
   end else begin : g_no_bpred

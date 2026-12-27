@@ -1,4 +1,5 @@
 # mstatus.TW: WFI in U-mode is a no-op when TW=0 and an illegal instruction when TW=1.
+    .include "common.inc"
     .option norvc
     .section .text.init, "ax"
     .globl _start
@@ -6,10 +7,7 @@ _start:
     la   t0, handler
     csrw mtvec, t0
     li   s1, 0                      # illegal-instruction traps seen
-    li   t0, -1
-    csrw pmpaddr0, t0
-    li   t0, 0x1F
-    csrw pmpcfg0, t0                # U-mode may access everything
+    PMP_OPEN
     csrw mstatus, x0
     la   t0, user1
     csrw mepc, t0

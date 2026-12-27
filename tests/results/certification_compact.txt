@@ -1,0 +1,17 @@
+RISC-V Architectural Certification Tests (riscv-arch-test ff048d2, Sail 0.17.1 as reference), 3-SIPP-ESR compact configuration
+RTL hash 4d9597a52ddcf813 (in rtl/: find . -name '*.sv' | sort | xargs sha256sum | sha256sum, first 16 digits), -DTHREE_SIPP_ES_COMPACT. Verilator 5.036, simulation.
+
+priv/Exceptions              8/8
+priv/Interrupts              22/22
+priv/Sm                      29/29
+priv/U                       9/9
+rv32i/I                      39/39
+rv32i/M                      8/8
+rv32i/Zaamo                  9/9
+rv32i/Zalrsc                 2/2
+rv32i/Zca                    26/26
+rv32i/Zicntr                 2/2
+rv32i/Zicsr                  6/6
+rv32i/Zifencei               1/1
+rv32i/Zmmul                  4/4
+TOTAL 165/165 passed

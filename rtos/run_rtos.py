@@ -48,7 +48,7 @@ def compile_tb():
         DBG, "rtl/three_sipp_esr_core.sv", "rtl/three_sipp_esr_uart.sv", "rtl/three_sipp_esr_soc.sv",
         "tb/tb_three_sipp_es_rtos.sv",
     ]
-    cmd = [VERILATOR, "--binary", "-j", "0", "-Wno-fatal", "-Wno-WIDTHEXPAND", "-Wno-WIDTHTRUNC", "--trace", "--timescale", "1ns/1ps", "--Mdir", "sim", "-o", "tb_three_sipp_es_rtos", "-I" + C, "-Irtl"] + src
+    cmd = [VERILATOR, *os.environ.get("VERILATOR_FLAGS", "").split(), "--binary", "-j", "0", "-Wno-fatal", "-Wno-WIDTHEXPAND", "-Wno-WIDTHTRUNC", "--trace", "--timescale", "1ns/1ps", "--Mdir", "sim", "-o", "tb_three_sipp_es_rtos", "-I" + C, "-Irtl"] + src
     r = sh(cmd)
     if r.returncode != 0:
         print(r.stdout); print(r.stderr)

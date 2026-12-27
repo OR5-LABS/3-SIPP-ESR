@@ -1,0 +1,26 @@
+3-SIPP-ESR compact configuration and variants, core alone, out-of-context synthesis and opt_design only, Vivado 2023.2, xc7a100tcsg324-1
+AREA compact LUT=2952 FF=1206 DSP=4
+AREA compact_slowdiv LUT=2732 FF=1143 DSP=4
+AREA compact_nosmall LUT=3239 FF=1346 DSP=4
+AREA compact_btb64 LUT=2900 FF=1205 DSP=4
+AREA compact_btb32 LUT=2882 FF=1204 DSP=4
+AREA compact_pmp4 LUT=3944 FF=1425 DSP=4
+AREA compact_hpm LUT=3502 FF=1490 DSP=4
+
+Simulation: CoreMark/MHz rv32imc (cmc) and rv32im (cmi), 10 iterations; DMIPS/MHz rv32im (dh) and rv32imc (dhc), 20,000 runs
+compact cmc=3.604 cmi=3.755 dh=1.724 dhc=1.640
+compact_slowdiv cmc=3.604 cmi=3.755 dh=1.704 dhc=1.621
+compact_nosmall cmc=3.604 cmi=3.755 dh=1.724 dhc=1.640
+compact_btb64 cmc=3.596 cmi=3.734 dh=1.626 dhc=1.550
+compact_btb32 cmc=3.590 cmi=3.715 dh=1.505 dhc=1.517
+compact_pmp4 cmc=2.775 cmi=3.755 dh=1.724 dhc=1.463
+compact_hpm cmc=3.604 cmi=3.755 dh=1.724 dhc=1.640
+
+Parameters:
+compact SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11
+compact_slowdiv SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=0 SMALL=1 BTB_TGTW=19 BTB_TAGW=11
+compact_nosmall SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1
+compact_btb64 SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11 BTB_BITS=6
+compact_btb32 SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11 BTB_BITS=5
+compact_pmp4 SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=4 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11
+compact_hpm SECURE=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=1 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11

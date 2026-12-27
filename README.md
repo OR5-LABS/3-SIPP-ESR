@@ -118,6 +118,7 @@ make help         # list all targets
 ./build.sh zcb        # directed Zcb tests + negative control
 ./build.sh trig       # Sdtrig triggers raising a breakpoint exception
 ./build.sh trigger    # Sdtrig triggers entering Debug Mode, armed over JTAG
+./build.sh compact    # smoke and directed programs on the compact configuration
 ./build.sh directed   # one program per bug found by random co-simulation or review
 ./build.sh debug      # JTAG DTM + Debug Module, halt during a divide
 ./build.sh priv       # SECURE config: M/U privilege, PMP, Smepmp, triggers

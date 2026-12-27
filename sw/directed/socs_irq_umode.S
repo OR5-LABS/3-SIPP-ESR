@@ -5,10 +5,7 @@
 _start:
     la   t0, handler
     csrw mtvec, t0
-    li   t0, -1
-    csrw pmpaddr0, t0
-    li   t0, 0x1F
-    csrw pmpcfg0, t0                # U-mode may access everything
+    PMP_OPEN
     li   t1, 0x02004000
     sw   x0, 4(t1)
     li   t2, 0x0200BFF8
