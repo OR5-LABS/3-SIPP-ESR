@@ -96,7 +96,7 @@ Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `68a49c3`), code and 
 | **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark | not measured |
 | **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS | 1.659 (33.2) |
 
-CoreMark ran 4,250 iterations (over 13 s) with the unmodified EEMBC sources.
+CoreMark ran 5,250 iterations (13.3 s) with the unmodified EEMBC sources.
 
 Toolchain: GCC 14.2.0. Compiler flags:
 
