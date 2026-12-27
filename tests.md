@@ -66,7 +66,8 @@ reference model (0.17.1). Run in simulation (Verilator 5.036) on RTL commit `5c6
 
 These are directed tests, not a full verification, and this is our own run, not a certificate.
 Smepmp, the debug triggers and external debug have no tests in the suite. The runner and the
-declared configuration are kept in the 5-SIPP-ESR repository (`verif/act/`, target `esr3`).
+declared configuration are kept in the 5-SIPP-ESR repository (`verif/act/`, target `esr3`); the
+matching top level is [tests/certification/three_sipp_esr.sv](tests/certification/three_sipp_esr.sv).
 
 ---
 
