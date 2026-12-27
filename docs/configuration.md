@@ -76,7 +76,7 @@ Earlier estimates of the same RTL:
 | :--- | :--- | :--- |
 | LUTs / registers, core | **2,948** / 1,151 | quick place and route at 110 MHz |
 | LUTs / registers, whole benchmark design | 3,018 / 1,286 | same run |
-| Clock | 109.4 MHz (WNS -0.052 ns at 110 MHz) | same run; not run on the board yet |
+| Clock | 109.4 MHz (WNS -0.052 ns at 110 MHz) | same run |
 | CoreMark/MHz | 3.604 (`rv32imc`), 3.755 (`rv32im`) | simulation, 10 iterations |
 | DMIPS/MHz | 1.724 (`rv32im`) | simulation, 20,000 runs |
 
