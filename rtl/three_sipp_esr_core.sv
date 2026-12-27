@@ -578,8 +578,13 @@ module three_sipp_es_core
   wire  pmp_stall;                   // SECURE: second PMP lookup of a word-crossing access
   // Without the use stall the operands may come from a load whose second beat is
   // still outstanding: wait for it.
+  // Never start again while a finished result waits for X (md_have). Only the second PMP
+  // lookup can hold X past the end of the shortest divide: without PMP md_have is always 0,
+  // proved in tests/formal/div_restart.sh, so the term exists only with PMP.
+  logic md_have;
+  localparam bit MD_CAN_WAIT = SECURE && (NPMP > 0);
   wire  md_start = ex_v && x_is_div && !md_inflight && !md_busy && !use_stall && !pmp_stall &&
-                   (LOAD_STALL || !mem_beat_stall);
+                   (LOAD_STALL || !mem_beat_stall) && !(MD_CAN_WAIT && md_have);
   three_sipp_es_muldiv #(.FAST(FAST_DIV)) u_md (
     .clk(clk), .rst(rst), .start(md_start),
     .op(d_md_op), .a(op1), .b(op2),
@@ -590,8 +595,8 @@ module three_sipp_es_core
     else if (md_done)  md_inflight <= 1'b0;
     else if (md_start) md_inflight <= 1'b1;
   end
-  // The quotient appears for one cycle; keep it if W freezes X in that cycle.
-  logic md_have; logic [XLEN-1:0] md_keep;
+  // The quotient appears for one cycle; keep it if X is frozen in that cycle.
+  logic [XLEN-1:0] md_keep;
   always_ff @(posedge clk) begin
     if (rst || !ex_freeze) md_have <= 1'b0;
     else if (md_done)      md_have <= 1'b1;
