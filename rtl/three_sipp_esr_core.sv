@@ -164,8 +164,9 @@ module three_sipp_es_core
   wire dbg_hreq = DEBUG && dbg_haltreq;
   wire dbg_arv  = DEBUG && dbg_ar_valid;
   // EBREAK enters debug (not a trap) when dcsr.ebreakm is set
-  wire ebreak_to_debug = ex_v && !ex_freeze && (fx_instr==32'h00100073) && dcsr_ebreakm && !dbg_mode && !acc_fetch_fault;
   wire acc_fetch_fault;              // PMP fetch fault (assigned in X)
+  wire irq_now;                      // X holds the first instruction that must not run any more (assigned in X)
+  wire ebreak_to_debug = ex_v && !ex_freeze && !irq_now && (fx_instr==32'h00100073) && dcsr_ebreakm && !dbg_mode && !acc_fetch_fault;
   wire trig_to_debug;                // trigger with action=1 (assigned in X)
   wire to_debug_now = ebreak_to_debug | trig_to_debug;
   logic dbg_trig_cause;              // halt cause: 1 = trigger, 0 = ebreak
@@ -605,7 +606,12 @@ module three_sipp_es_core
   // A CSR instruction waits until the counters include the instruction before it, and
   // every instruction waits for a CSR write that is still on its way.
   logic  ret_q;                      // an instruction left X in the last cycle
-  wire   csr_wait = ex_v && ((csr_we_eff && !dbg_mode) || (d_is_csr && ret_q));
+  logic        csr_we_eff;           // CSR write, one cycle after the instruction left X
+  logic [11:0] csr_waddr;
+  logic  irq_csr_q;                  // mstatus or mie was written: irq_q is current one cycle later
+  always_ff @(posedge clk)
+    irq_csr_q <= !rst && csr_we_eff && (csr_waddr == CSR_MSTATUS || csr_waddr == CSR_MIE);
+  wire   csr_wait = ex_v && (((csr_we_eff || irq_csr_q) && !dbg_mode) || (d_is_csr && ret_q));
   assign x_stall = use_stall || pmp_stall || csr_wait || (ex_v && x_is_div && !md_done && !md_have);
 
   // effective CSR address multiplexes normal instruction CSR with debug abstract access
@@ -798,7 +804,9 @@ module three_sipp_es_core
         if_next <= if_span ? fx_pc[XLEN-1:2] + 30'd1 : fx_pc[XLEN-1:2];
       end
     end
-    assign pmp_stall = ex_v && (ls_span || if_span) && !pmp_b2 && !use_stall && !mem_beat_stall;
+    // Not before a CSR write in front of this instruction has arrived (csr_wait): both lookups
+    // must use the new rules and the new privilege.
+    assign pmp_stall = ex_v && (ls_span || if_span) && !pmp_b2 && !use_stall && !mem_beat_stall && !csr_wait;
     wire [XLEN-1:0] if_chk = pmp_b2 ? {if_next, 2'b00} : fx_pc;
     wire [XLEN-1:0] ls_chk = pmp_b2 ? {ls_next, 2'b00} : ls_addr;
     three_sipp_es_pmp #(.NPMP(NPMP)) u_pmp_if (    // instruction-fetch check
@@ -848,7 +856,7 @@ module three_sipp_es_core
   // chk_valid gates on a real X-stage instruction that is NOT already frozen,
   // architecturally trapping, or in/entering debug. Execute matches fx_pc;
   // load/store matches the data address alu_y.
-  wire trig_chk_valid = TRIGGERS && ex_v && !ex_freeze && !dbg_mode;
+  wire trig_chk_valid = TRIGGERS && ex_v && !ex_freeze && !dbg_mode && !irq_now;
   wire trig_mem_re    = ls_re;
   wire trig_mem_we    = ls_we;
 
@@ -893,11 +901,11 @@ module three_sipp_es_core
   wire amo_misaligned = amo_valid && (op1[1:0] != 2'b00);      // atomics must be aligned
   wire arch_trap = ex_v && (illegal_all | d_is_ecall | amo_misaligned |
                                 (d_is_ebreak & ~dcsr_ebreakm) | acc_fault);
-  wire ex_trap = (arch_trap || trig_to_exc) && !trig_to_debug;
+  wire ex_trap = (arch_trap || trig_to_exc) && !trig_to_debug && !irq_now;
   // Everything that stops an instruction which does not access memory. CSR writes, xRET,
   // jumps and predictor updates use this one, so they do not wait for the address.
   wire x_kill_early = (ex_v && (illegal_all | d_is_ecall | (d_is_ebreak & ~dcsr_ebreakm) |
-                                acc_fetch_fault)) || trig_x_hit || ebreak_to_debug;
+                                acc_fetch_fault)) || trig_x_hit || ebreak_to_debug || irq_now;
   wire x_go_early   = ex_v && !ex_freeze && !x_kill_early;
   wire [3:0] ex_cause = acc_fetch_fault ? 4'd1  :                    // instr access-fault
                         illegal_all      ? CAUSE_ILLEGAL :
@@ -907,22 +915,33 @@ module three_sipp_es_core
                         acc_load_fault    ? 4'd5  :                   // load access-fault
                         acc_store_fault   ? 4'd7  :                   // store access-fault
                         trig_to_exc       ? CAUSE_BREAKPOINT : CAUSE_ILLEGAL;
+  // Same order as ex_cause. For an illegal instruction: its bits; 0 for a compressed one,
+  // because only the expanded form is known here.
   wire [XLEN-1:0] ex_tval = acc_fetch_fault              ? fault_pc :
+                            illegal_all                  ? ((fx_len == 3'd2) ? 32'b0 : fx_instr) :
+                            d_is_ecall                   ? 32'b0 :
+                            d_is_ebreak                  ? fx_pc :
                             amo_misaligned               ? ls_addr :
                             (acc_load_fault|acc_store_fault) ? fault_addr :
-                            d_is_ebreak                   ? fx_pc :
-                            illegal_all                   ? fx_instr :
-                            trig_to_exc                   ? trig_tval_w : 32'b0;
+                            trig_to_exc                  ? trig_tval_w : 32'b0;
   logic [XLEN-1:0] mtvec_w, mepc_w;
   wire             irq_req;
   wire [3:0]       irq_cause;
-  // Take an interrupt on any committing instruction except CSR accesses and trap
-  // returns (they change the interrupt state) and FENCE.I (it redirects by itself).
-  // Branches and jumps are included: a loop such as "1: j 1b" must stay
-  // interruptible. mepc = the instruction's architectural successor. Debug entry has
-  // priority.
-  wire take_irq = ex_v && !ex_freeze && irq_req && !ex_trap && !to_debug_now && !dbg_freeze &&
-                  !is_fencei && !d_is_mret && !is_uret && !d_is_csr;
+  // An interrupt is taken in front of the instruction in X: that instruction is dropped
+  // before it has any effect, and mepc points at it. So it does not matter what it is, and an
+  // interrupt that the previous instruction enabled (CSR write, MRET) is never late.
+  // The decision comes from a register. It is up to date for every instruction in X: after
+  // a trap or MRET two bubbles pass, and csr_wait holds X long enough after a write to
+  // mstatus or mie. While single-stepping, interrupts are off (dcsr.stepie = 0). A halt
+  // request does not hide an interrupt: the hart then halts at the handler.
+  logic       irq_q;
+  logic [3:0] irq_cause_q;
+  always_ff @(posedge clk) begin
+    irq_q       <= irq_req && !rst;
+    irq_cause_q <= irq_cause;
+  end
+  assign irq_now = irq_q && !step_active;
+  wire take_irq  = ex_v && !ex_freeze && irq_now;
   wire [XLEN-1:0] seq_nx = fx_pc + {29'd0, fx_len};
   wire [XLEN-1:0] jalr_t = {ea[XLEN-1:1], 1'b0};
   wire [XLEN-1:0] btgt   = fx_pc + (d_is_jal ? imm_j : imm_b);
@@ -944,8 +963,6 @@ module three_sipp_es_core
   // The write itself happens one cycle later, from registers. The next instruction
   // waits for it (csr_wait), so it sees the new state.
   wire csr_we_x     = dbg_mode ? dbg_csr_we : (csr_do_write && x_go_early);
-  logic            csr_we_eff;
-  logic [11:0]     csr_waddr;
   logic [XLEN-1:0] csr_wdata_eff;
   logic            w_is_trig_csr, w_is_ucsr;
   always_ff @(posedge clk) begin
@@ -1011,9 +1028,9 @@ module three_sipp_es_core
     else     begin tq_m <= m_trap_set; tq_u <= deleg_trap; end
     tq_mret  <= !rst && d_is_mret && x_go_early;
     tq_irq   <= take_irq;
-    tq_cause <= ex_trap ? ex_cause : irq_cause;
-    tq_epc   <= ex_trap ? fx_pc    : x_next_pc;
-    tq_tval  <= ex_tval;                 // 0 unless the instruction traps
+    tq_cause <= irq_now ? irq_cause_q : ex_cause;
+    tq_epc   <= fx_pc;
+    tq_tval  <= irq_now ? '0 : ex_tval;   // 0 unless the instruction traps
   end
 
   // ---- N-extension architectural state: write + delegated-trap + URET -------
@@ -1030,7 +1047,7 @@ module three_sipp_es_core
           utval_r      <= tq_tval;
           ustatus_upie <= ustatus_uie;   // save UIE
           ustatus_uie  <= 1'b0;          // disable U interrupts in handler
-        end else if (ex_v && is_uret && !ex_freeze) begin
+        end else if (is_uret && x_go_early) begin
           ustatus_uie  <= ustatus_upie;  // restore UIE
           ustatus_upie <= 1'b1;
         end else if (ucsr_we) begin
@@ -1057,6 +1074,7 @@ module three_sipp_es_core
     end
   end endgenerate
 
+  wire x_go       = ex_v && !ex_freeze && !ex_trap && !to_debug_now && !irq_now;   // leaves X and takes effect
   // Counted one cycle after the instruction leaves X (csr_wait hides the delay). A
   // trapping instruction does not retire.
   logic evq_br, evq_tk, evq_ld, evq_st;
@@ -1124,7 +1142,6 @@ module three_sipp_es_core
   wire x_rs1_link = (rs1 == 5'd1) || (rs1 == 5'd5);
   wire x_is_ret   = d_is_jalr && x_rs1_link && !x_rd_link;
   wire x_is_call  = (d_is_jal || d_is_jalr) && x_rd_link;
-  wire x_go       = ex_v && !ex_freeze && !ex_trap && !to_debug_now;
   wire [RAS_PW-1:0] ras_ptr_m2 = ras_ptr - 3'd2;
   always_ff @(posedge clk) begin
     if (rst) begin
@@ -1224,8 +1241,8 @@ module three_sipp_es_core
     end
   end
 
-  // An instruction that enters debug mode is squashed (never advances to W)
-  wire x_commit = ex_v && !x_stall && !to_debug_now;
+  // An instruction that enters debug mode or gives way to an interrupt never advances to W
+  wire x_commit = ex_v && !x_stall && !to_debug_now && !irq_now;
 
   // ==========================================================================
   // X/W register
@@ -1351,7 +1368,7 @@ module three_sipp_es_core
 
   // next PC of the X-stage instruction (== pc_rdata of the next retire)
   // architectural next-PC (independent of whether prediction avoided a flush)
-  wire [XLEN-1:0] x_pc_wdata = (ex_trap || take_irq) ? (deleg_trap ? utvec_r : mtvec_w) : (d_is_branch || d_is_jal) ? br_actual_next
+  wire [XLEN-1:0] x_pc_wdata = ex_trap ? (deleg_trap ? utvec_r : mtvec_w) : (d_is_branch || d_is_jal) ? br_actual_next
                              : d_is_jalr ? jalr_t
                              : redirect ? redirect_target : seq_nx;
 
@@ -1364,14 +1381,15 @@ module three_sipp_es_core
         xw_rs1     <= rs1;        xw_rs2  <= d_uses_rs2 ? rs2 : 5'd0;
         xw_rs1v    <= op1;        xw_rs2v <= d_uses_rs2 ? op2 : 32'd0;
         xw_pcw     <= x_pc_wdata; xw_trap <= ex_trap;
-        xw_entry   <= ex_trap || take_irq;
+        xw_entry   <= ex_trap;
         xw_memaddr <= ea;         xw_mwidth <= d_mem_width;
         xw_uses_rs2<= d_uses_rs2;
       end
       if (retire_valid) begin
         rvfi_order_r <= rvfi_order_r + 64'd1;
-        rvfi_intr_r  <= xw_entry;   // next retire is the trap/IRQ handler's first
+        rvfi_intr_r  <= xw_entry;   // next retire is the trap handler's first
       end
+      if (take_irq) rvfi_intr_r <= 1'b1;   // the dropped instruction does not retire
     end
   end
 

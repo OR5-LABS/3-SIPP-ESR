@@ -28,8 +28,11 @@ external, software, timer:
 - **Machine software** (`MSIP`) — the CLINT software-interrupt register.
 - **Machine external** (`MEIP`) — from a platform interrupt source.
 
-An interrupt is taken on the next instruction that completes, except CSR accesses,
-`mret`/`uret` and `fence.i`. A divide or multi-beat access in progress finishes first.
+An interrupt is taken in front of the next instruction, whatever that is: the instruction is
+dropped and `mepc` points at it. An interrupt that is pending when a CSR write or `mret` enables it is
+taken before the following instruction. A divide or multi-beat access in progress finishes first.
+While single-stepping, interrupts are off; a halt request that meets a pending interrupt stops
+the hart at the handler.
 
 On an accepted trap the core saves the PC to `mepc`, records the cause in
 `mcause` (and the faulting value in `mtval`), updates `mstatus`, and vectors to

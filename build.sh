@@ -113,6 +113,12 @@ if [[ "$ACTION" == "debug" ]]; then
     "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
     tb/tb_three_sipp_es_haltdiv.sv
   run_check '^HALTDIV: PASS' sim/tb_three_sipp_es_haltdiv
+  # Interrupts against halt requests and single-step
+  "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_haltirq -I"$C" -I"$R" \
+    "${CELLS[@]}" "$DBG" \
+    "$R/three_sipp_esr_core.sv" "$R/three_sipp_esr_uart.sv" "$R/three_sipp_esr_soc.sv" \
+    tb/tb_three_sipp_es_haltirq.sv
+  run_check '^HALTIRQ: PASS' sim/tb_three_sipp_es_haltirq
   exit 0
 fi
 

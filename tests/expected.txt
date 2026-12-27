@@ -3,9 +3,9 @@ build.sh:cosim 0 1 1
 build.sh:rvfi 0 2 1
 build.sh:zcb 0 3 3
 build.sh:trig 0 6 1
-build.sh:directed 0 25 0
-build.sh:compact 0 19 1
-build.sh:debug 0 2 0
+build.sh:directed 0 30 0
+build.sh:compact 0 22 1
+build.sh:debug 0 3 0
 build.sh:trigger 0 1 0
 build.sh:priv 0 25 0
 build.sh:axi 0 1 0
