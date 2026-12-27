@@ -53,18 +53,20 @@ Unless noted, each of these fails on an earlier revision of the core.
 
 ---
 
-## RISC-V Architectural Compliance
+## RISC-V Architectural Certification Tests
 
-Recorded results of the official `riscv-arch-test` suite, obtained on the revision before the synchronous-memory pipeline and not rerun since. The suite and its runner are not in this repository.
+The RISC-V Architectural Certification Tests (`riscv-arch-test` commit `ff048d2`, the successor
+of the riscof suite) are self-checking programs whose expected values come from the Sail
+reference model (0.17.1). Run in simulation (Verilator 5.036) on RTL commit `5c6d78f`.
 
-| Suite | Scope | Tests | Result |
-| :--- | :--- | :---: | :---: |
-| **RV32I** | Base integer instructions: ALU, shifts, comparisons, branches, jumps, loads, stores | 38 | **38/38 PASS** |
-| **RV32M** | Signed and unsigned multiply (`mul`, `mulh`, `mulhu`, `mulhsu`) and divide/remainder (`div`, `divu`, `rem`, `remu`) | 8 | **8/8 PASS** |
-| **RV32C** | 16-bit compressed instructions, stack-pointer arithmetic, compressed loads/stores and jumps, reserved HINT encodings | 27 | **27/27 PASS** |
-| **Zifencei** | Instruction-fetch fence (`FENCE.I`) — pipeline flush and refetch | 1 | **1/1 PASS** |
-| **Privilege** | `ecall`, `ebreak` (with `mtval` PC capture), instruction misalignment (JAL, JALR, branches), hardware misaligned data accesses | 16 | **16/16 PASS** |
-| **Total** | | **90** | **100% PASS** |
+| Configuration | Result | Per group |
+| :--- | :---: | :--- |
+| `SECURE=0` (Machine mode only) | **192/192 PASS** | [certification_secure0.txt](tests/results/certification_secure0.txt) |
+| `SECURE=1` (Machine + User mode, 8 PMP regions) | **273/273 PASS** | [certification_secure1.txt](tests/results/certification_secure1.txt) |
+
+These are directed tests, not a full verification, and this is our own run, not a certificate.
+Smepmp, the debug triggers and external debug have no tests in the suite. The runner and the
+declared configuration are kept in the 5-SIPP-ESR repository (`verif/act/`, target `esr3`).
 
 ---
 

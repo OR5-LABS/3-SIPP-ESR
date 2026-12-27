@@ -52,5 +52,5 @@ user-level traps (the withdrawn `N` draft). See
 ## Conformance
 
 The smoke program is compared retire by retire with a golden RV32IM ISA model;
-`riscv-arch-test` results are recorded in `tests.md` (the suite and its runner are
-not part of this repository) — see [Verification](verification.md).
+results of the RISC-V Architectural Certification Tests are recorded in `tests.md`
+(the suite and its runner are not part of this repository) — see [Verification](verification.md).
