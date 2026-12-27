@@ -25,7 +25,7 @@ Every test run on the present core (RTL `18a3d91`), unless a row names another c
 | Upstream `riscv-tests` | simulation | 113 of 113 |  |
 | Random Machine-mode programs in lockstep, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
 | Random Machine- and User-mode programs with PMP and Smepmp rules compared with Spike | simulation | 2,031,732 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
-| PMP access faults: denied accesses always trap with the right cause and never reach the bus (8 entries, `mseccfg` = 0) | formal | proven for any number of cycles | [formal_pmp.txt](tests/results/formal_pmp.txt) |
+| PMP access faults: denied accesses always trap with the right cause and never reach the bus (8 entries, `mseccfg` = 0) | formal | proven for any number of cycles; 19 of 19 planted faults found | [formal_pmp.txt](tests/results/formal_pmp.txt) |
 | `riscv-formal` on RTL `6326e65` (repeat on `18a3d91` running): consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (28 for `liveness`) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
 | **Compact configuration** |  |  |  |

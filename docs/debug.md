@@ -26,11 +26,11 @@ resumes, and checks that a halt during a divide loses nothing.
 
 Both builds have two `mcontrol6` triggers (equal match only):
 
-- **Execute (PC-match) breakpoint** — fire when the PC matches `tdata2`.
-- **Load/store (address-match) watchpoint** — fire when a data access matches.
+- **Execute (PC-match) breakpoint** — compares the PC with `tdata2`.
+- **Load/store (address-match) watchpoint** — compares the address of a data access with `tdata2`.
 
-A trigger raises a breakpoint exception (cause 3, `mtval` = the matched PC or
-address) or enters debug mode. Triggers are programmed through `tselect` /
+A trigger can raise a breakpoint exception (cause 3, `mtval` = the matched PC or
+address) or enter debug mode. Triggers are programmed through `tselect` /
 `tdata1` / `tdata2` and enumerated via `tinfo`. `build.sh trig` and
 `build.sh priv` cover the breakpoint exception, `build.sh trigger` covers Debug
 Mode entry over JTAG, all with near-miss negative controls.

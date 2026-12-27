@@ -49,7 +49,7 @@
 
 - **Ordinary memories:** the address is presented one clock before the data, so rising-edge block RAM or SRAM macros work without half-cycle paths
 - **Short multi-cycle operations:** divides take 3 to 20 cycles, misaligned accesses one extra beat, atomic read-modify-writes two
-- **Triggers:** each one is an instruction-address breakpoint or a load/store address watchpoint (equal match), and raises a breakpoint exception or enters Debug Mode
+- **Triggers:** each one is an instruction-address breakpoint or a load/store address watchpoint (equal match), and can raise a breakpoint exception or enter Debug Mode
 - **Debugger functions:** halt, resume, single-step, register and memory inspection
 - **User-level trap delegation** (the withdrawn `N` draft) is a separate option, off by default
 - **Plain SystemVerilog** without proprietary IP

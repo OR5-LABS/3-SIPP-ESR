@@ -90,6 +90,9 @@
       if (fv_fden) E_csr: assert (!csr_we_x && !(d_is_mret && x_go_early) && !(is_uret && x_go_early));
     end
   end
+  // E again, at the registers that drive the CSR file one cycle later
+  logic fv_fq; always_ff @(posedge clk) fv_fq <= fv_fden && !rst;
+  always_comb if (fv_past && !rst && fv_fq) E_port: assert (!csr_we_eff && !tq_mret && !u_csr.mret && !u_csr.csr_we);
   // D: the X/W register of a trapping instruction
   logic fv_xt; always_ff @(posedge clk) if (!mem_beat_stall) fv_xt <= fv_go && ex_trap;
   always_comb if (fv_past && !rst && xw_valid && fv_xt) D_none: assert (!xw_reg_we && !xw_mem_re && !xw_mem_we && !xw_is_amo);
