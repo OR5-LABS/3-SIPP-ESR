@@ -161,7 +161,7 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 
 ## FreeRTOS & RTOS Verification
 
-FreeRTOS port tested in five stages in Verilator simulation (not yet run on the FPGA board):
+FreeRTOS port, tested in five stages in Verilator simulation:
 
 | Stage | What is Verified | Result |
 | :--- | :--- | :---: |
