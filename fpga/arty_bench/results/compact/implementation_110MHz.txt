@@ -1,0 +1,5 @@
+RTL commit 18a3d91, compact configuration (SECURE=1 LOAD_STALL=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11), xc7a100tcsg324-1, Vivado 2023.2, 110 MHz
+RESULT clk=110MHz mode=full WNS=0.254 WHS=0.048
+|    Instance    |         Module        | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
+| arty_top       |                 (top) |       2996 |       2826 |     170 |    0 | 1269 |     24 |      0 |          4 |
+|     u_core     |    three_sipp_es_core |       2935 |       2765 |     170 |    0 | 1134 |      0 |      0 |          4 |

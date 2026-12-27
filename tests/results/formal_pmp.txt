@@ -1,0 +1,5 @@
+tests/formal/pmp_access.sh on RTL commit 18a3d91 (hash b649bbdafc2b5338), k-induction
+8 entries (SOLVER=boolector): PMP access, 8 entries: PROVED (k=3)
+2 entries: PMP access, 2 entries: PROVED (k=3)
+Control, RTL before the fix (72f9bc7), 2 entries: NOT PROVED
+Cover, 2 entries: fetch fault, store fault, fault in the second word of a fetch and of a load, user load and a permitted access over two words are all reached (steps 4 to 8)

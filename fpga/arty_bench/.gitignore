@@ -1,6 +1,8 @@
 build/
 results/*
 !results/*.txt
+!results/compact/
+!results/compact/*.txt
 *.log
 *.jou
 .Xil/
