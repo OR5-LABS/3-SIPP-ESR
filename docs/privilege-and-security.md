@@ -9,12 +9,14 @@ isolation-capable processor suitable for trusted control planes.
 - **Machine (M)** — full access; the reset mode and trap-handling mode.
 - **User (U)** — reduced privilege for application code; M-only CSR access and
   privileged instructions trap to Machine mode.
-- **N (user traps)** — selected exceptions can be *delegated* to User mode via
+- **User-level traps (`USER_TRAPS=1`, off by default)** — from the withdrawn `N`
+  draft, not part of the ratified specification: selected exceptions can be *delegated* to User mode via
   `medeleg`, handled through the user trap CSRs (`utvec`/`uepc`/`ucause`/…) and
   returned with `URET`, all without leaving User mode.
 
 `mret` drops to the privilege recorded in `mstatus.MPP`; a U-mode `ecall`
-returns to Machine mode with cause 8.
+returns to Machine mode with cause 8. `WFI` in User mode is illegal when
+`mstatus.TW` is set.
 
 ## Physical Memory Protection (PMP)
 
@@ -45,6 +47,7 @@ load-bearing negative control:
 - a U-mode M-CSR access trapping as illegal;
 - a PMP store violation and an instruction-fetch violation faulting precisely,
   then recovering;
-- an `N`-delegated user trap vectoring to `utvec` and returning with `URET`.
+- a delegated user trap vectoring to `utvec` and returning with `URET` (the test
+  bench sets `USER_TRAPS=1`).
 
 See [Debug](debug.md) for the hardware trigger (breakpoint/watchpoint) support.

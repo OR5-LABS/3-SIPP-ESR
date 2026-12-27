@@ -37,7 +37,7 @@ On an accepted trap the core saves the PC to `mepc`, records the cause in
 
 ## Delegation to User mode (`N`)
 
-In the `SECURE` configuration with the `N` extension, selected exceptions can be
+With `SECURE=1` and `USER_TRAPS=1` (off by default; the withdrawn `N` draft), selected exceptions can be
 delegated to User mode via `medeleg`. A delegated trap vectors to `utvec`, saves
 `uepc` / `ucause` / `utval`, keeps the core in User mode, and returns with
 `URET`. This lets a user-level runtime handle its own traps without entering

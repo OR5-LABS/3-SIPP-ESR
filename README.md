@@ -40,9 +40,9 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 ## Features
 
 - **Synchronous Memory Interface:** The address is presented one clock before the data, so instruction and data memories are ordinary rising-edge block RAM (or SRAM macros) with no wait states and no half-cycle paths.
-- **Few Stalls:** A load, atomic or multiply costs one extra cycle only when the next instruction uses its result. Divides take 4 to 35 cycles, misaligned accesses one extra beat, atomic read-modify-writes two.
+- **Few Stalls:** A load, atomic or multiply costs one extra cycle only when the next instruction uses its result. Divides take 3 to 20 cycles, misaligned accesses one extra beat, atomic read-modify-writes two.
 - **Comprehensive Standard Extensions:** Complete support for `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (`Zba`/`Zbb`/`Zbs`), `Zbc`, `Zicond`, `Zcb`, and `Zifencei`.
-- **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` configuration adds Machine + User privilege rings, an 8-region PMP unit with Smepmp rules, and user-level trap delegation.
+- **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` configuration adds Machine + User privilege rings, and an 8-region PMP unit with Smepmp rules. User-level trap delegation (the withdrawn `N` draft) is a separate option, off by default.
 - **Hardware Breakpoint / Watchpoint Triggers:** Two `Sdtrig` (`mcontrol6`) triggers, each usable as an instruction-address breakpoint or a load/store address watchpoint (equal match), raising a breakpoint exception or entering Debug Mode.
 - **Hardware-Resolved Misalignment:** Unaligned memory accesses complete natively in hardware across two memory beats without raising software traps.
 - **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and Debug Module (0.13 spec) supporting halt, register and memory inspection, resume, and single-step.
@@ -53,6 +53,8 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 ---
 
 ## Resource Utilization
+
+> Area, clock and board scores below belong to RTL commit `536f375`. The pipeline has changed since; it has been tested in simulation only and has not been built at a final clock or run on the board.
 
 Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz (RTL commit `536f375`), timing met (WNS +0.227 ns, WHS +0.049 ns).
 

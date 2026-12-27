@@ -1,7 +1,7 @@
 # Control & Status Registers
 
 3-SIPP-ESR implements the machine-mode CSRs required for trap handling, timers,
-and identification, plus the user-trap (`N` draft) and protection CSRs in the
+and identification, plus the protection CSRs in the
 `SECURE` configuration.
 
 ## Machine-mode CSRs
@@ -21,9 +21,9 @@ and identification, plus the user-trap (`N` draft) and protection CSRs in the
 | `mhpmcounter3..6` / `mhpmevent3..6` | event counters: cycles, instructions, branches, taken branches, loads, stores |
 | `mvendorid` / `marchid` / `mhartid` | identification |
 
-## User-trap (`N`) CSRs — `SECURE`
+## User-trap (`N`) CSRs — `SECURE` with `USER_TRAPS=1`
 
-When the `N` user-trap extension is enabled, the corresponding user-level trap
+Off by default. When the withdrawn `N` draft is enabled with `USER_TRAPS=1`, the corresponding user-level trap
 CSRs are provided: `ustatus`, `uie`, `uip`, `utvec`, `uepc`, `ucause`, `utval`,
 `uscratch`, together with `medeleg` for delegating exceptions to User mode and
 the `URET` instruction. Interrupts are not delegated: `mideleg` is not

@@ -19,7 +19,7 @@ cores.
   only when the next instruction uses its result.
 - A **dynamic branch predictor** — gshare direction predictor + BTB + return
   address stack.
-- Optional **M/U privilege** with user-trap delegation and an **8-region PMP** (with Smepmp)
+- Optional **M/U privilege** and an **8-region PMP** (with Smepmp)
   in the `SECURE` configuration, and hardware **debug triggers** in both builds.
 - Hardware **misaligned** load/store support.
 - **RISC-V External Debug** (JTAG DTM + Debug Module).

@@ -125,7 +125,7 @@ Based strictly on demonstrated engineering evidence:
 
 ### Approved Technical Claims
 * **"FreeRTOS-Verified RISC-V Processor Core":** Fully justified. The core passes comprehensive kernel startup, preemptive scheduling, 32-register state preservation, synchronization primitives, memory protection hooks, and stress workloads.
-* **"Low-Latency Interrupt Handling":** Interrupt latency was 63 clock cycles in all 20 samples of the test scenario, with task response jitter under 10 cycles, in single-cycle memory. "Deterministic" is not justified: a divide in progress can delay an interrupt by up to 35 cycles.
+* **"Low-Latency Interrupt Handling":** Interrupt latency was 63 clock cycles in all 20 samples of the test scenario, with task response jitter under 10 cycles, in single-cycle memory. "Deterministic" is not justified: a divide in progress delays an interrupt until it completes.
 * **"Predictable Fixed-Priority Preemptive Schedulability":** Fully justified. Demonstrates zero deadline misses under competing multi-task workloads with verified priority-inheritance mutex handling.
 
 ### Claims NOT Technically Defensible at this Stage

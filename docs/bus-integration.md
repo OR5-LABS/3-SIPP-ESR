@@ -1,6 +1,6 @@
 # Bus Integration
 
-3-SIPP-ESR presents a simple native memory interface out of the core, and ships an
+3-SIPP-ESR presents a simple native memory interface out of the core, and ships a
 standalone **AXI4-Lite** master bridge.
 
 ## Native interface
@@ -8,7 +8,8 @@ standalone **AXI4-Lite** master bridge.
 The core has an instruction port and a load/store port with byte strobes. Both
 are synchronous-read: the address is valid in one cycle, the data must be
 returned in the next. **There is no ready or wait signal**, so everything on
-these ports must answer in exactly one cycle. The reference SoC
+these ports must answer in exactly one cycle. The instruction port also has a read
+enable, `imem_en`; while it is 0 the memory must keep `imem_rdata` unchanged. The reference SoC
 (`three_sipp_esr_soc.sv`) wires them to on-chip memories and peripherals.
 
 ## AXI4-Lite bridge
