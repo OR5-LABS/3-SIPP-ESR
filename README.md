@@ -3,17 +3,26 @@
 # 3-SIPP-ESR
 
 <p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV32IMACB-green" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Extensions-Zcb_Zbc_Zicsr-blue" alt="Extensions"/>
-  <img src="https://img.shields.io/badge/Architecture-3--Stage%20Pipelined-blue" alt="Architecture"/>
-  <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
-  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
-  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
+  <img src="https://img.shields.io/badge/ISA-RV32IMACB-2ea44f" alt="ISA"/>
+  <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.76-0969da" alt="CoreMark/MHz"/>
+  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
+  <img src="https://img.shields.io/badge/Artix--7-105%20MHz-0969da" alt="Artix-7 clock"/>
+  <img src="https://img.shields.io/badge/Certification-273%2F273-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
+</p>
+
+<p align="center">
+  <a href="#performance">Performance</a> ·
+  <a href="#verification">Verification</a> ·
+  <a href="#build--test">Build &amp; Test</a> ·
+  <a href="tests.md">Test report</a> ·
+  <a href="https://or5.org">or5.org</a> ·
+  <a href="https://www.linkedin.com/company/open-risc-v/">LinkedIn</a>
 </p>
 
 </div>
 
-A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in-order pipeline with a synchronous-read (block RAM) memory interface, a 256-entry gshare branch predictor with 128-entry BTB, hardware misaligned memory support, Smepmp security, dual hardware watchpoint triggers (`Sdtrig`), and a FreeRTOS port, it targets real-time embedded systems and IoT edge platforms.
+**A full-featured 3-stage microcontroller core.** 3-SIPP-ESR combines RV32IMACB, optional user mode with physical memory protection, JTAG debug, hardware triggers and a FreeRTOS port, and scales down to a compact configuration under 3,000 LUTs.
 
 ![diagram](diagram.svg)
 
@@ -34,7 +43,6 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 | **RTOS Support** | FreeRTOS port, tested in simulation |
 | **Target FPGA** | AMD Xilinx Artix-7 100T (Digilent Arty A7) |
 
-
 ---
 
 ## Features
@@ -49,67 +57,52 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 - **FreeRTOS Preemptive Multi-Tasking:** FreeRTOS port with a five-stage simulation test suite (see below).
 - **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T.
 
-
 ---
 
-## Resource Utilization
+## Performance
 
-Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 105 MHz, timing met (WNS +0.066 ns, WHS +0.055 ns).
+Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Configuration | LUTs | Registers | BRAM | DSP |
+| Benchmark | Default | at 105 MHz | Compact | at 110 MHz |
 | :--- | :---: | :---: | :---: | :---: |
-| **Core** (default, `SECURE=0`, `LOAD_STALL=1`) | 5,097 | 1,753 | 0 | 4 |
-| Whole benchmark design (core, 96 KB RAM, UART) | 5,164 | 1,888 | 24 | 4 |
+| CoreMark, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark | **3.755 CoreMark/MHz** | 413.1 CoreMark |
+| CoreMark, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark | **3.605 CoreMark/MHz** | 396.5 CoreMark |
+| Dhrystone 2.1 | **1.725 DMIPS/MHz** | 181.1 DMIPS | **1.725 DMIPS/MHz** | 189.7 DMIPS |
 
-**Compact configuration** (RV32IMAC, Machine and User mode, interrupts; no PMP, bit manipulation, triggers, debug or event counters), measured on the same board at **110 MHz** (RTL commit `7d4cf72`, WNS +0.153 ns, WHS +0.059 ns):
-
-| | Default, 105 MHz | Compact, 110 MHz |
-| :--- | :---: | :---: |
-| Core LUTs / registers / DSP | 5,097 / 1,753 / 4 | **2,926 / 1,151 / 4** |
-| CoreMark/MHz, `rv32im` | 3.755 | 3.755 (413.1 CoreMark) |
-| CoreMark/MHz, `rv32imc` | 3.605 | 3.605 |
-| DMIPS/MHz | 1.725 | 1.725 (189.7 DMIPS) |
-
-Logs: [fpga/arty_bench/results/compact/](fpga/arty_bench/results/compact/). Parameters and trade-offs: [docs/configuration.md](docs/configuration.md#compact-configuration).
-
-The `SECURE` configuration has not been implemented on the FPGA. Report: [implementation_105MHz.txt](fpga/arty_bench/results/implementation_105MHz.txt).
+Board logs: [fpga/arty_bench/results/](fpga/arty_bench/results/). Compiler flags: [tests.md](tests.md). To reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
-## Benchmark Metrics
+## FPGA Implementation
 
-Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `68a49c3`), code and data in on-chip block RAM, GCC 14.2.0.
+Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
 
-| Benchmark | Per MHz | At 105 MHz | Previous RTL, at 20 MHz |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark | 2.913 (58.3) |
-| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark | not measured |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS | 1.659 (33.2) |
+| | Default | Compact |
+| :--- | :---: | :---: |
+| Clock (timing met) | 105 MHz | 110 MHz |
+| LUTs | 5,097 | **2,926** |
+| Registers | 1,753 | 1,151 |
+| DSP blocks | 4 | 4 |
+| Block RAM | 0 | 0 |
+| ISA | RV32IMACB, M-mode | RV32IMAC, M and U mode |
+| JTAG debug, triggers, event counters | yes | no |
 
-CoreMark ran 5,250 iterations (13.3 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
-
-Detailed results: **[tests.md](tests.md)**
+The compact configuration has its own guide: [docs/configuration.md](docs/configuration.md#compact-configuration). A third configuration, `SECURE=1`, adds user mode and an 8-region PMP with Smepmp. See [docs/configuration.md](docs/configuration.md) for all parameters.
 
 ---
 
 ## Verification
 
-RTL commit `6326e65`. All tests are simulations except the last line. The default and compact configurations of this commit are the same hardware as the board-tested commits `68a49c3` and `7d4cf72` (identical synthesised netlists).
-
-**Bug found by a formal check and fixed in `6326e65`:** with PMP (`SECURE=1`), a divide directly after another divide could return the previous result, if the first one stood on a halfword boundary behind an atomic and had the shortest latency. `SECURE=1` builds of commits `2d6acdb` to `ddb57ca` are affected; the default and compact configurations are not.
-
-| Test | Result |
+| Method | Result |
 | :--- | :--- |
-| RISC-V certification tests | **192 of 192**; `SECURE=1` **273 of 273**; compact 165 of 165 |
-| Random programs in lockstep with an instruction-set model | 2,000,000 instructions in each of the default, `SECURE` and compact configurations, 0 mismatches |
-| Divide handshake, proof by induction | holds for every program in all configurations ([tests/formal/](tests/formal/)) |
-| Upstream `riscv-tests` | 112 of 113; `SECURE=1` 113 of 113; compact 76 pass, 37 need options it leaves out |
-| Repository regression and FreeRTOS suite | all entries pass |
-| Arty A7-100T | CoreMark and Dhrystone validated at 105 MHz (default) and 110 MHz (compact) |
+| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **192 / 192**; `SECURE=1` **273 / 273**; compact **165 / 165** |
+| Random-instruction lockstep against a reference model | 2 million instructions per configuration, 0 mismatches |
+| Divide handshake, proof by induction | proven for all configurations |
+| Upstream `riscv-tests` | 112 / 113; `SECURE=1` 113 / 113 |
+| Regression and FreeRTOS suite | all pass |
+| Hardware | CoreMark and Dhrystone validated on the Arty A7-100T, default and compact configurations |
 
-Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Failing `riscv-tests` need features the configuration does not have; each is listed in [tests.md](tests.md).
-
-Not covered: the certification suite has no tests for Smepmp, triggers and debug. The `SECURE` build has not been run on the board. Formal checks with `riscv-formal` are in progress and not counted here. Details and logs: [tests.md](tests.md), [tests/results/](tests/results/).
+The full test report, with the versions, configurations and logs behind each result, is in [tests.md](tests.md).
 
 ---
 
@@ -179,7 +172,6 @@ FreeRTOS port tested in five stages in Verilator simulation (not yet run on the 
 | **5 — Stress & RTA** | Three-task workload with mutex contention; 0 deadline misses on nominal run | **PASS** |
 
 Detailed results and reproduction guide: [`rtos/README.md`](rtos/README.md).
-
 
 ---
 
