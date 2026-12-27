@@ -47,15 +47,12 @@
 
 ## Features
 
-- **Synchronous Memory Interface:** The address is presented one clock before the data, so instruction and data memories are ordinary rising-edge block RAM (or SRAM macros) with no wait states and no half-cycle paths.
-- **Few Stalls:** A load, atomic or multiply costs one extra cycle only when the next instruction uses its result. Divides take 3 to 20 cycles, misaligned accesses one extra beat, atomic read-modify-writes two.
-- **Standard extensions:** `M` (hardware multiply/divide), `A` (atomic memory operations), `C` (compressed), `B` (`Zba`/`Zbb`/`Zbs`), `Zbc`, `Zicond`, `Zcb`, and `Zifencei`.
-- **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` configuration adds Machine + User privilege rings, and an 8-region PMP unit with Smepmp rules. User-level trap delegation (the withdrawn `N` draft) is a separate option, off by default.
-- **Hardware Breakpoint / Watchpoint Triggers:** Two `Sdtrig` (`mcontrol6`) triggers, each usable as an instruction-address breakpoint or a load/store address watchpoint (equal match), raising a breakpoint exception or entering Debug Mode.
-- **Hardware-Resolved Misalignment:** Unaligned memory accesses complete natively in hardware across two memory beats without raising software traps.
-- **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and Debug Module (0.13 spec) supporting halt, register and memory inspection, resume, and single-step.
-- **FreeRTOS Preemptive Multi-Tasking:** FreeRTOS port with a five-stage simulation test suite (see below).
-- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T.
+- **Ordinary memories:** the address is presented one clock before the data, so rising-edge block RAM or SRAM macros work without half-cycle paths
+- **Short multi-cycle operations:** divides take 3 to 20 cycles, misaligned accesses one extra beat, atomic read-modify-writes two
+- **Triggers:** each one is an instruction-address breakpoint or a load/store address watchpoint (equal match), and raises a breakpoint exception or enters Debug Mode
+- **Debugger functions:** halt, resume, single-step, register and memory inspection
+- **User-level trap delegation** (the withdrawn `N` draft) is a separate option, off by default
+- **Plain SystemVerilog** without proprietary IP
 
 ---
 
@@ -115,27 +112,13 @@ The full test report, with the versions, configurations and logs behind each res
 | **Icarus Verilog** | 12.0 or later | *(optional)* alternative simulator; the build scripts use Verilator |
 | **Python** | 3.10 or later | Test-program builders, co-simulation, report generation |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling RTOS firmware and FPGA test firmware |
-| **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Arty A7 |
+| **Vivado** | 2023.2 *(optional)* | FPGA builds |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ---
 
 ## Build & Test
-
-A single top-level **Makefile** covers standard workflows. For fine-grained simulation control, every action is also accessible via `build.sh`.
-
-### Makefile targets
-
-```bash
-make              # compile RTL + run self-checking smoke test
-make rtos         # FreeRTOS preemptive demo + negative control
-make rtos-suite   # full 5-stage RTOS verification battery
-make clean        # remove simulation and build artifacts
-make help         # list all targets
-```
-
-### All `build.sh` actions
 
 ```bash
 ./build.sh sim        # smoke test
@@ -156,7 +139,7 @@ make help         # list all targets
 ./run_tests.sh        # full regression battery checked against tests/expected.txt
 ```
 
-For in depth results and per-test details: **[tests.md](tests.md)**.
+`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
 
 ---
 
@@ -180,10 +163,6 @@ Detailed results and reproduction guide: [`rtos/README.md`](rtos/README.md).
 
 ```
 3-SIPP-ESR/
-├── Makefile                    top-level build entry point
-├── build.sh                    fine-grained build & test driver
-├── run_tests.sh                regression runner (checks against tests/expected.txt)
-├── tests.md                    verification & test report
 ├── rtl/
 │   ├── three_sipp_esr_core.sv   3-stage pipeline, predictor, forwarding
 │   ├── three_sipp_esr_soc.sv    minimal SoC (IMEM, DRAM, CLINT, UART, tohost)
