@@ -66,7 +66,7 @@ Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.
 | CoreMark, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark | **3.605 CoreMark/MHz** | 396.5 CoreMark |
 | Dhrystone 2.1 | **1.725 DMIPS/MHz** | 181.1 DMIPS | **1.725 DMIPS/MHz** | 189.7 DMIPS |
 
-Board logs: [fpga/arty_bench/results/](fpga/arty_bench/results/). Compiler flags: [tests.md](tests.md). To reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
+Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
@@ -84,7 +84,7 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | ISA | RV32IMACB, M-mode | RV32IMAC, M and U mode |
 | JTAG debug, triggers, event counters | yes | no |
 
-The compact configuration has its own guide: [docs/configuration.md](docs/configuration.md#compact-configuration). A third configuration, `SECURE=1`, adds user mode and an 8-region PMP with Smepmp. See [docs/configuration.md](docs/configuration.md) for all parameters.
+All parameters, including the compact and `SECURE` configurations: [docs/configuration.md](docs/configuration.md).
 
 ---
 
@@ -100,7 +100,7 @@ The compact configuration has its own guide: [docs/configuration.md](docs/config
 | Regression and FreeRTOS suite | all pass |
 | Hardware | CoreMark and Dhrystone validated on the Arty A7-100T, default and compact configurations |
 
-The full test report, with the versions, configurations and logs behind each result, is in [tests.md](tests.md).
+Versions, compiler flags, configurations and logs behind each result: [tests.md](tests.md).
 
 ---
 
@@ -152,10 +152,10 @@ FreeRTOS port, tested in five stages in Verilator simulation:
 | **1 — Baseline Demo** | Preemptive tick, queue FIFO ordering, semaphores, preemption negative control | **PASS** |
 | **2 — Smoke Suite** | Multi-tasking, preemption, register state preservation across switches, heap/stack safety | **PASS** |
 | **3 — Interrupts** | CLINT timer, software interrupt, ISR notifications, 10 competing interrupts under load | **PASS** |
-| **4 — Latency** | Interrupt and scheduler latency measured in simulation, 20 samples of one scenario (not a worst-case bound); values in [`rtos/README.md`](rtos/README.md) | **PASS** |
+| **4 — Latency** | Interrupt and scheduler latency measured in simulation, 20 samples of one scenario (not a worst-case bound) | **PASS** |
 | **5 — Stress & RTA** | Three-task workload with mutex contention; 0 deadline misses on nominal run | **PASS** |
 
-Detailed results and reproduction guide: [`rtos/README.md`](rtos/README.md).
+Measured values and reproduction guide: [`rtos/README.md`](rtos/README.md).
 
 ---
 
