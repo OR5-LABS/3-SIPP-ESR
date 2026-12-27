@@ -88,13 +88,13 @@ Details: [`rtos/README.md`](rtos/README.md).
 
 ## Benchmark Results
 
-Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `536f375`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `68a49c3`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 85 MHz | Previous revision, at 20 MHz |
+| Benchmark | Per MHz | At 105 MHz | Previous RTL, at 20 MHz |
 | :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 306.4 CoreMark | 2.913 (58.3) |
-| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 319.2 CoreMark | not measured |
-| **Dhrystone 2.1**, `rv32im` (500,000 runs, no inlining) | **1.704 DMIPS/MHz** | 144.8 DMIPS | 1.659 (33.2) |
+| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark | 2.913 (58.3) |
+| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark | not measured |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS | 1.659 (33.2) |
 
 CoreMark ran 4,250 iterations (over 13 s) with the unmodified EEMBC sources.
 
@@ -104,4 +104,4 @@ Toolchain: GCC 14.2.0. Compiler flags:
 - Dhrystone 2.1: `-march=rv32im_zicsr -mabi=ilp32 -O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`
 
 
-To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). The privileged-architecture fixes made after `536f375` do not change the simulated scores (3.604 CoreMark/MHz for rv32imc, 1.704 DMIPS/MHz); the timing has not been re-run with them.
+To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).

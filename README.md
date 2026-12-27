@@ -54,30 +54,28 @@ A compact **RV32IMACB** core written in SystemVerilog. Built around a 3-stage in
 
 ## Resource Utilization
 
-> Area, clock and board scores below belong to RTL commit `536f375`. The pipeline has changed since; it has been tested in simulation only and has not been built at a final clock or run on the board.
-
-Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 85 MHz (RTL commit `536f375`), timing met (WNS +0.227 ns, WHS +0.049 ns).
+Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 105 MHz, timing met (WNS +0.066 ns, WHS +0.055 ns).
 
 | Configuration | LUTs | Registers | BRAM | DSP |
 | :--- | :---: | :---: | :---: | :---: |
-| **Core, default** (`SECURE=0`, `LOAD_STALL=1`) | 5,320 | 1,627 | 0 | 4 |
-| Whole benchmark design (core, 96 KB RAM, UART) | 5,380 | 1,762 | 24 | 4 |
+| **Core** (default, `SECURE=0`, `LOAD_STALL=1`) | 5,097 | 1,753 | 0 | 4 |
+| Whole benchmark design (core, 96 KB RAM, UART) | 5,164 | 1,888 | 24 | 4 |
 
-The `SECURE` configuration has not been implemented on the FPGA in this revision. Report: [implementation_85MHz.txt](fpga/arty_bench/results/implementation_85MHz.txt).
+The `SECURE` configuration has not been implemented on the FPGA. Report: [implementation_105MHz.txt](fpga/arty_bench/results/implementation_105MHz.txt).
 
 ---
 
 ## Benchmark Metrics
 
-Measured on a Digilent Arty A7-100T at 85 MHz (RTL commit `536f375`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `68a49c3`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 85 MHz | Previous revision, at 20 MHz |
+| Benchmark | Per MHz | At 105 MHz | Previous RTL, at 20 MHz |
 | :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 306.4 CoreMark | 2.913 (58.3) |
-| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 319.2 CoreMark | not measured |
-| **Dhrystone 2.1**, `rv32im` (500,000 runs, no inlining) | **1.704 DMIPS/MHz** | 144.8 DMIPS | 1.659 (33.2) |
+| **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark | 2.913 (58.3) |
+| **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark | not measured |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS | 1.659 (33.2) |
 
-CoreMark ran 4,250 iterations (over 13 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). All compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
+CoreMark ran 5,250 iterations (13.3 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
 
 Detailed results: **[tests.md](tests.md)**
 

@@ -1,0 +1,6 @@
+RTL commit 68a49c3, xc7a100tcsg324-1, Vivado 2023.2, 105 MHz
+RESULT clk=105MHz mode=full WNS=0.066 WHS=0.055
+
+columns: Total LUTs | FFs | RAMB36 | DSP
+whole design: 5,164 | 1,888 | 24 | 4
+core: 5,097 | 1,753 | 0 | 4
