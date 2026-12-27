@@ -14,8 +14,8 @@ Full pass/fail results for all verification suites. Recorded against **Verilator
 | `build.sh zcb` | All Zcb compressed instructions; negative control (corrupted expected value) fails with exit code 2 | **PASS** |
 | `build.sh trig` | `Sdtrig` execute-match and store-match triggers: 4 tests covering hit and miss cases | **PASS** |
 | `build.sh trigger` | Triggers that enter Debug Mode, armed over JTAG: PC breakpoint, store watchpoint, two near-miss negative controls | **PASS** |
-| `build.sh compact` | Smoke program and 16 directed programs on the compact configuration (no PMP, debug, triggers or bit manipulation) | **PASS** |
-| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **23/23 PASS** |
+| `build.sh compact` | Smoke program and 17 directed programs on the compact configuration (no PMP, debug, triggers or bit manipulation) | **PASS** |
+| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **24/24 PASS** |
 | `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step; 60 halts at varying points of a divide loop lose no instruction | **PASS** |
 | `build.sh priv` | 24 SECURE-mode directed tests: U-mode traps, PMP load/store/AMO/fetch faults, Smepmp MML, trigger breakpoints/watchpoints, user-trap delegation, `mtvec` base mode | **24/24 PASS** |
 | `build.sh axi` | AXI4-Lite master bridge against a slave BFM, including SLVERR fault injection | **PASS** |
@@ -29,6 +29,7 @@ Unless noted, each of these fails on an earlier revision of the core.
 
 | Program | Checks |
 | :--- | :--- |
+| `div_twice` | with PMP, a divide right after another one returns its own result (bug found by a formal check, fixed in `6326e65`) |
 | `md_after_misaligned` | a multiply or divide directly after a misaligned load uses the whole loaded value |
 | `wfi` | `WFI` is legal in M-mode |
 | `mepc_bit0` | `mepc[0]` always reads 0 |
@@ -55,6 +56,28 @@ Unless noted, each of these fails on an earlier revision of the core.
 
 ---
 
+## Divide handshake with PMP: a bug found by a formal check
+
+In commits `2d6acdb` to `ddb57ca`, a `SECURE=1` build could return the result of the previous divide. An atomic,
+directly followed by a divide on a halfword boundary with the shortest latency (division by
+zero or quotient 0), directly followed by another divide: the first result had to wait for the
+second PMP lookup of the instruction fetch, and the divider started once more. Two million
+random instructions had not produced this sequence.
+
+- **Fix:** the divider does not start while a finished result is waiting.
+- **Proof** ([tests/formal/div_restart.sh](tests/formal/div_restart.sh)): by induction, for any program
+  and any length, the divider never starts while a result waits; and without PMP a result never
+  has to wait, so the default and compact configurations were not affected. This covers the
+  handshake, not the divide arithmetic. Log, with the bounded riscv-formal divide checks:
+  [formal_divide.txt](tests/results/formal_divide.txt).
+- **Unchanged hardware:** the Vivado netlists of the default and compact configurations are
+  identical before and after the fix.
+- **Lockstep:** the random generator now produces divide sequences like this one often. It finds
+  the bug on the old RTL within the first seeds; on the fixed RTL 2,000,000 instructions
+  match in each of the `SECURE=1`, default and compact configurations.
+
+---
+
 ## RISC-V Architectural Certification Tests
 
 The RISC-V Architectural Certification Tests (`riscv-arch-test` commit `ff048d2`, the successor
@@ -64,7 +87,7 @@ reference model (0.17.1). Run in simulation (Verilator 5.036) on RTL commit `5c6
 | Configuration | Result | Per group |
 | :--- | :---: | :--- |
 | `SECURE=0` (Machine mode only) | **192/192 PASS** | [certification_secure0.txt](tests/results/certification_secure0.txt) |
-| `SECURE=1` (Machine + User mode, 8 PMP regions) | **273/273 PASS** | [certification_secure1.txt](tests/results/certification_secure1.txt) |
+| `SECURE=1` (Machine + User mode, 8 PMP regions), commit `6326e65` | **273/273 PASS** | [certification_secure1.txt](tests/results/certification_secure1.txt) |
 | Compact (RV32IMAC, Machine + User mode, no PMP) | **165/165 PASS** | [certification_compact.txt](tests/results/certification_compact.txt) |
 
 These are directed tests, not a full verification, and this is our own run, not a certificate.

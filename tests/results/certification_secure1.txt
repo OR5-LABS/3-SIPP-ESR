@@ -1,5 +1,5 @@
 RISC-V Architectural Certification Tests (riscv-arch-test ff048d2, Sail 0.17.1 as reference), 3-SIPP-ESR SECURE=1
-RTL commit 5c6d78f, RTL hash 5b2377e8d56d8ca6 (in rtl/: find . -name '*.sv' | sort | xargs sha256sum | sha256sum, first 16 digits). Verilator 5.036, simulation.
+RTL commit 6326e65, RTL hash 32ac98d1e9acbb70 (in rtl/: find . -name '*.sv' | sort | xargs sha256sum | sha256sum, first 16 digits). Verilator 5.036, simulation.
 
 priv/Exceptions              8/8
 priv/Interrupts              22/22

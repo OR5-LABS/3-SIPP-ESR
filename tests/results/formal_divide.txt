@@ -1,0 +1,17 @@
+tests/formal/div_restart.sh on RTL commit 6326e65 (hash 32ac98d1e9acbb70); secure_keep is a control that must fail
+default: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+default_ls0: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+compact: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+compact_ls0: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+compact_slow: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+secure: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+secure_ls0: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+compact_pmp4: PROVED (base PASSED, induction PASSED, k=6; expected PROVED)
+secure_keep: FAIL (base FAILED, induction FAILED, k=6; expected FAIL)
+
+riscv-formal instruction checks on the same RTL, SECURE=1, depth 12 (bounded; the bug is reachable from cycle 11, divide arithmetic replaced by riscv-formal's alternative operations):
+insn_div_ch0 PASS 96
+insn_divu_ch0 PASS 94
+insn_rem_ch0 PASS 87
+insn_remu_ch0 PASS 92
+depth=12 trig=6 liveness=26 solver=boolector cpu-limit=1500s: 4 pass, 0 not pass

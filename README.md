@@ -94,12 +94,15 @@ Detailed results: **[tests.md](tests.md)**
 
 ## Verification
 
-RTL commit `68a49c3`. All tests are simulations except the last line.
+RTL commit `6326e65`. All tests are simulations except the last line. The default and compact configurations of this commit are the same hardware as the board-tested commits `68a49c3` and `7d4cf72` (identical synthesised netlists).
+
+**Bug found by a formal check and fixed in `6326e65`:** with PMP (`SECURE=1`), a divide directly after another divide could return the previous result, if the first one stood on a halfword boundary behind an atomic and had the shortest latency. `SECURE=1` builds of commits `2d6acdb` to `ddb57ca` are affected; the default and compact configurations are not.
 
 | Test | Result |
 | :--- | :--- |
 | RISC-V certification tests | **192 of 192**; `SECURE=1` **273 of 273**; compact 165 of 165 |
-| Random programs in lockstep with an instruction-set model | 2,000,000 instructions in each of the default, `SECURE`, `LOAD_STALL=0` and compact configurations, 0 mismatches |
+| Random programs in lockstep with an instruction-set model | 2,000,000 instructions in each of the default, `SECURE` and compact configurations, 0 mismatches |
+| Divide handshake, proof by induction | holds for every program in all configurations ([tests/formal/](tests/formal/)) |
 | Upstream `riscv-tests` | 112 of 113; `SECURE=1` 113 of 113; compact 76 pass, 37 need options it leaves out |
 | Repository regression and FreeRTOS suite | all entries pass |
 | Arty A7-100T | CoreMark and Dhrystone validated at 105 MHz (default) and 110 MHz (compact) |
