@@ -96,7 +96,7 @@ The compact configuration has its own guide: [docs/configuration.md](docs/config
 | Method | Result |
 | :--- | :--- |
 | RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **192 / 192**; `SECURE=1` **273 / 273**; compact **165 / 165** |
-| Random-instruction lockstep against a reference model | 2 million instructions per configuration, 0 mismatches |
+| Random Machine-mode programs in lockstep with a reference model | 2 million instructions per configuration, 0 mismatches |
 | Divide handshake, proof by induction | proven for all configurations |
 | Upstream `riscv-tests` | 112 / 113; `SECURE=1` 113 / 113 |
 | Regression and FreeRTOS suite | all pass |
