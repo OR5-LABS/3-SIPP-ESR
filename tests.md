@@ -17,7 +17,8 @@ Every test run on the present core (RTL `18a3d91`), unless a row names another c
 | Upstream `riscv-tests` `d11abcf` | simulation | 112 of 113 |  |
 | Random Machine-mode programs in lockstep with an instruction-set model, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
 | Random programs compared with Spike, traps and interrupts included | simulation | 2,050,000 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
-| `riscv-formal` on RTL `6326e65` (repeat on `18a3d91` running): consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 10 cycles (24 for `liveness`) | [formal_secure0.txt](tests/results/formal_secure0.txt) |
+| `riscv-formal` on RTL `18a3d91`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 10 cycles (24 for `liveness`) | [formal_secure0.txt](tests/results/formal_secure0.txt) |
+| At most one instruction is replaced by an interrupt before the next one retires, all three configurations (no debug trigger armed) | formal | proven for any number of cycles; the planted fault is found | [irq_once.sh](tests/formal/irq_once.sh) |
 | CoreMark and Dhrystone at 105 MHz | board | validated | [results](fpga/arty_bench/results/) |
 | **`SECURE=1`** (User mode, 8-region PMP) |  |  |  |
 | Privileged-architecture programs (`build.sh priv`) | simulation | 24 of 24 |  |
@@ -26,7 +27,7 @@ Every test run on the present core (RTL `18a3d91`), unless a row names another c
 | Random Machine-mode programs in lockstep, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
 | Random Machine- and User-mode programs with PMP and Smepmp rules compared with Spike | simulation | 2,031,732 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | PMP access faults: denied accesses always trap with the right cause and never reach the bus (8 entries, `mseccfg` = 0) | formal | proven for any number of cycles; 19 of 19 planted faults found | [formal_pmp.txt](tests/results/formal_pmp.txt) |
-| `riscv-formal` on RTL `6326e65` (repeat on `18a3d91` running): consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (28 for `liveness`) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
+| `riscv-formal` on RTL `18a3d91`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (29 for `liveness`; it failed at the former limit of 28, a longer legal delay, see the record) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
 | **Compact configuration** |  |  |  |
 | Smoke and 20 directed programs, FreeRTOS suite | simulation | all pass |  |
@@ -35,7 +36,7 @@ Every test run on the present core (RTL `18a3d91`), unless a row names another c
 | Random Machine-mode programs in lockstep, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
 | Random Machine- and User-mode programs compared with Spike | simulation | 2,050,000 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
-| `riscv-formal` on RTL `6326e65` (repeat on `18a3d91` running): consistency, RV32IMC, `liveness` | formal | 78 of 78 within 12 cycles (26 for `liveness`) | [formal_compact.txt](tests/results/formal_compact.txt) |
+| `riscv-formal` on RTL `18a3d91`: consistency, RV32IMC, `liveness` | formal | 78 of 78 within 12 cycles (26 for `liveness`) | [formal_compact.txt](tests/results/formal_compact.txt) |
 | CoreMark and Dhrystone at 110 MHz | board | validated | [compact](fpga/arty_bench/results/compact/) |
 
 ---

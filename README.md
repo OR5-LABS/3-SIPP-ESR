@@ -95,7 +95,7 @@ All parameters, including the compact and `SECURE` configurations: [docs/configu
 | RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **192 / 192**; `SECURE=1` **273 / 273**; compact **165 / 165** |
 | Random programs compared with Spike, User mode and PMP included | 2 million instructions per configuration, no difference beyond those the specification allows |
 | Random Machine-mode programs in lockstep with a reference model | 2 million instructions per configuration, 0 mismatches |
-| Bounded formal verification (`riscv-formal`), RTL `6326e65`, repeat running | **110 / 110** checks; `SECURE=1` **110 / 110**; compact **78 / 78** |
+| Bounded formal verification (`riscv-formal`) | **110 / 110** checks; `SECURE=1` **110 / 110**; compact **78 / 78** |
 | Divide handshake, proof by induction | proven for all configurations |
 | PMP access faults (`SECURE=1`), proof by induction | proven for 8 entries, Smepmp not included |
 | Upstream `riscv-tests` | 112 / 113; `SECURE=1` 113 / 113 |
