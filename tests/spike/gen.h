@@ -42,9 +42,13 @@ struct Gen {
     case 20: if (F.zcb) { u32 k = R(6), r = 2 + R(6), q = R(8), im = R(4) << 5;                          // Zcb
         if (k == 0) c16(0x8000 | im | r << 2); else if (k == 1) c16(0x8400 | im | r << 2); else if (k == 2) c16(0x8800 | im | q << 2);
         else if (k == 3) c16(0x8C00 | (im & 0x20) | q << 2); else if (k == 4) c16(0x9C41 | r << 7 | q << 2); else c16(0x9C61 | r << 7 | R(8) << 2); } break;
-    case 21: { u32 k = R(8); if (k == 0) c16(0x9002); else if (k == 1) c16(0); else if (k == 2) w(0xffffffff); else if (k == 3) w(R(2) ? 0x0000100f : 0x0ff0000f); else if (k == 4) w(0x73); else if (k == 5) w(0x00100073); else if (k == 6) w(g() | 3); else w(I(R(4096), rs(), 3 + 3 * R(2), rd(), 3)); if (k == 6) fixrandom(); break; }
+    case 21: { u32 k = R(10); if (k > 7) undef(); else if (k == 0) c16(0x9002); else if (k == 1) c16(0); else if (k == 2) w(0xffffffff); else if (k == 3) w(R(2) ? 0x0000100f : 0x0ff0000f); else if (k == 4) w(0x73); else if (k == 5) w(0x00100073); else if (k == 6) w(g() | 3); else w(I(R(4096), rs(), 3 + 3 * R(2), rd(), 3)); if (k == 6) fixrandom(); break; }
     }
   }
+  // Codes that resemble a defined instruction: ECALL, EBREAK, xRET, WFI with rd or rs1 not zero, SYSTEM with
+  // funct3 = 100, MISC-MEM with funct3 above 1. All are illegal instructions.
+  void undef() { static const u32 f12[] = {0, 1, 0x302, 0x105, 0x002, 0x102}; u32 k = R(4), d = R(2) ? rd() : 0, a = R(2) ? R(32) : 0; if (k < 2 && !d && !a) a = 1 + R(31);
+    if (k < 2) w(f12[R(6)] << 20 | a << 15 | d << 7 | 0x73); else if (k == 2) w(Cs(F.rcsr.empty() ? 0x340 : F.rcsr[R(F.rcsr.size())], 4, a, d)); else w(I(R(4096), a, 2 + R(6), d, 0x0f)); }
   // a random word must not write a register that is kept or jump away
   void fixrandom() { u32 a = pc - 4; u32 op[] = {0x0B, 0x07, 0x27, 0x43, 0x47, 0x4B, 0x4F, 0x53, 0x57, 0x5B, 0x1B, 0x3B, 0x1F, 0x3F, 0x5F, 0x7F}; m[a] = op[R(16)] | (m[a] & 0x80); }
   void divide() { u32 a = rs(), b = rs(); switch (R(6)) { case 0: case 1: b = 0; break; case 2: a = 0; break; case 3: b = a; break; default: break; } w(1u << 25 | b << 20 | a << 15 | (4 + R(4)) << 12 | rd() << 7 | 0x33); }

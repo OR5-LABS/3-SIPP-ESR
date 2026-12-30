@@ -176,7 +176,7 @@ module three_sipp_es_decode
           endcase
         end else begin is_csr=1; reg_we=1; wb_sel=WB_CSR; end
       end
-      OP_FENCE: ; // nop
+      OP_FENCE: if (funct3[2:1] != 2'b00) illegal=1;   // FENCE and FENCE.I: nothing to do here
       default: illegal=1;
     endcase
     // ZB=0: no Zba/Zbb/Zbc/Zbs/Zicond

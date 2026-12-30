@@ -116,7 +116,7 @@ module three_sipp_es_core
   logic [2:0]      fx_len;          // bytes of the FX instruction (2 or 4)
   logic [1:0]      fx_ctr;          // BHT counter read with the instruction
   logic            fx_h1, fx_h2;    // rs1/rs2 is the rd of the instruction one ahead (now in W)
-  logic            fx_csr_ok;       // bits [31:20] name a CSR this core has
+  logic            fx_sys_ok;       // the fields of a SYSTEM instruction are valid (sys_fields_ok)
   logic            straddle;        // mid 2-beat fetch of a word-straddling 32b instr
   logic [15:0]     strad_lo;        // low half captured in beat 1
   // branch-prediction bits carried F -> X (describe the fetched instruction)
@@ -298,6 +298,13 @@ module three_sipp_es_core
     endcase
   endfunction
 
+  // The register fields of the other SYSTEM instructions are checked at the same place, so that X
+  // gets one bit for all of them: ECALL, EBREAK, xRET and WFI exist only with rd = rs1 = 0, and
+  // there is nothing with funct3 = 100.
+  function automatic logic sys_fields_ok(input logic [31:0] i);
+    sys_fields_ok = (i[13:12] != 2'b00) ? csr_exists(i[31:20]) : ({i[19:14], i[11:7]} == 11'd0);
+  endfunction
+
   // Sequential flow. If the next instruction starts in the upper half of the word
   // just read, that half is either compressed (same word again) or the start of a
   // 32-bit instruction: it is saved and the following word is fetched, so straight
@@ -355,7 +362,7 @@ module three_sipp_es_core
         fx_h1          <= is_comp_f ? c_h1 : w_h1;
         fx_h2          <= is_comp_f ? c_h2 : w_h2;
         fx_len         <= is_comp_f ? 3'd2 : 3'd4;
-        fx_csr_ok      <= csr_exists(raw32[31:20]);
+        fx_sys_ok      <= is_comp_f || sys_fields_ok(raw32);    // compressed: only C.EBREAK
         fx_pred_taken  <= if_pred_taken;
         fx_pred_target <= if_pred_target;
         fx_ghist       <= ghist;
@@ -441,7 +448,8 @@ module three_sipp_es_core
   // illegal (it only knows MRET); 3-SIPP-ESR recognises it here when SECURE (the N
   // overlay below owns the user-trap return). Non-SECURE => stays illegal.
   wire        is_uret = SECURE && USER_TRAPS && (fx_instr == 32'h00200073);
-  wire        illegal_eff = (d_illegal && !amo_valid && !is_uret) || (d_is_csr && !fx_csr_ok);
+  wire        is_system   = (fx_instr[6:0] == 7'b1110011);
+  wire        illegal_eff = (d_illegal && !amo_valid && !is_uret) || (is_system && !fx_sys_ok);
 
   // ---- W stage: multi-beat accesses ------------------------------------------
   // The first word is requested by X. When W needs the bus again X is frozen

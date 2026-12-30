@@ -16,11 +16,16 @@ read_verilog -sv $rtl/three_sipp_esr_core.sv $root/rtl/arty_soc.sv $root/rtl/art
 read_xdc $root/rtl/arty_a7_100t.xdc
 read_mem firmware.mem
 synth_design -top arty_top -part xc7a100tcsg324-1 -include_dirs $rtl/common -generic CLK_MHZ=$mhz -generic SECURE=$secure -generic LOAD_STALL=$ls {*}$gen
+# Placement, optimisation and routing work against 0.4 ns of extra margin; the final reports do not.
+set ck [get_clocks -of_objects [get_pins -hier -filter {NAME =~ *u_bufg/O}]]
+set_clock_uncertainty -setup 0.4 $ck
 opt_design -directive Explore
 place_design -directive ExtraTimingOpt
 phys_opt_design -directive AggressiveExplore
 route_design -directive AggressiveExplore
 phys_opt_design -directive AggressiveExplore
+route_design -directive Explore          ;# the optimisation can leave nets unrouted
+set_clock_uncertainty -setup 0 $ck
 report_utilization     -file util.rpt
 report_utilization     -hierarchical -file util_hier.rpt
 report_timing_summary  -file timing.rpt
