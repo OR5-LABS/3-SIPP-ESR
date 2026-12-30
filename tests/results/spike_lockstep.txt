@@ -1,6 +1,7 @@
-Random programs compared with Spike, instruction by instruction: 3-SIPP-ESR, RTL commit 18a3d91
+Random programs compared with Spike, instruction by instruction: 3-SIPP-ESR, RTL commit 579c33a
 Spike 7d673bd (riscv-isa-sim), linked as a library. Verilator 5.036. Bench: tests/spike, seeds from 200001,
-up to 10,000 instructions per program.
+up to 10,000 instructions per program. Since 579c33a the programs also contain codes that resemble a defined
+instruction: ECALL, EBREAK, xRET, WFI with rd or rs1 not zero, SYSTEM with funct3 = 100, MISC-MEM with funct3 above 1.
 
 Compared for every instruction (trapping ones included): PC, encoding, destination register and value, memory
 writes, and the state before it: privilege, mstatus, mie, mtvec, mepc, mcause, mtval, mscratch, and with PMP
@@ -9,98 +10,101 @@ after a CSR write or xRET must be taken before the next instruction.
 "accepted": differences that the specification allows, with the rule and how often each occurred.
 
 == default configuration
-OK seeds 200001..200205: 2050000 instructions equal to Spike (0 below M-mode), 49479 traps, 123568 interrupts, 3952182 cycles
-  cause 11: 2618
-  cause 2: 35302
-  cause 3: 5556
-  cause 5: 1249
-  cause 7: 4754
-  interrupt 11: 52716
-  interrupt 3: 39954
-  interrupt 7: 30898
-  interrupt directly after the CSR write or xRET that enables or could enable it: 112097
-  accepted: SC fails after another store, atomic, trap or xRET of this hart since LR (Zalrsc: SC may fail spuriously; not a constrained loop): 1006
-  accepted: marchid is chosen by the implementation: 265
-  accepted: mcycle counts clock cycles: 1001
-  accepted: mip shows the interrupt lines: 85
-  accepted: misaligned LR/SC/AMO: misaligned exception instead of access fault (A extension allows both): 6003
-  accepted: mtval = 0 for an illegal instruction (allowed): 1337
+OK seeds 200001..200205: 2050000 instructions equal to Spike (0 below M-mode), 49316 traps, 122657 interrupts, 3949001 cycles
+  cause 11: 2353
+  cause 2: 37222
+  cause 3: 3857
+  cause 5: 1214
+  cause 7: 4670
+  interrupt 11: 51818
+  interrupt 3: 39945
+  interrupt 7: 30894
+  interrupt directly after the CSR write or xRET that enables or could enable it: 111013
+  accepted: SC fails after another store, atomic, trap or xRET of this hart since LR (Zalrsc: SC may fail spuriously; not a constrained loop): 1107
+  accepted: marchid is chosen by the implementation: 258
+  accepted: mcycle counts clock cycles: 960
+  accepted: mip shows the interrupt lines: 87
+  accepted: misaligned LR/SC/AMO: misaligned exception instead of access fault (A extension allows both): 5883
+  accepted: mtval = 0 for an illegal instruction (allowed): 1442
   accepted: mtvec.MODE is WARL: this core has direct mode only: 103
 
 == SECURE=1 (User mode, 8 PMP entries, Smepmp)
-OK seeds 200001..200235: 2031732 instructions equal to Spike (74089 below M-mode), 87445 traps, 127217 interrupts, 4367985 cycles
-  cause 1: 14311
-  cause 11: 1187
-  cause 2: 21243
-  cause 3: 3184
-  cause 5: 20226
-  cause 7: 24272
-  cause 8: 3022
-  instruction over two words directly after a write to mseccfg: 733
-  instruction over two words directly after a write to mstatus: 22799
-  instruction over two words directly after a write to pmpaddr: 7364
-  instruction over two words directly after a write to pmpcfg: 13319
-  interrupt 11: 53192
-  interrupt 3: 41726
-  interrupt 7: 32299
-  interrupt directly after the CSR write or xRET that enables or could enable it: 116361
-  load or store over two words directly after a write to mseccfg: 660
-  load or store over two words directly after a write to mseccfg, denied: 655
-  load or store over two words directly after a write to mstatus: 721
-  load or store over two words directly after a write to mstatus, denied: 2519
-  load or store over two words directly after a write to pmpaddr: 439
-  load or store over two words directly after a write to pmpaddr, denied: 1062
-  load or store over two words directly after a write to pmpcfg: 580
-  load or store over two words directly after a write to pmpcfg, denied: 2546
-  accepted: SC fails after another store, atomic, trap or xRET of this hart since LR (Zalrsc: SC may fail spuriously; not a constrained loop): 270
-  accepted: marchid is chosen by the implementation: 83
-  accepted: mcycle counts clock cycles: 333
-  accepted: mip shows the interrupt lines: 32
-  accepted: misaligned LR/SC/AMO: misaligned exception instead of access fault (A extension allows both): 3387
-  accepted: misaligned access over two PMP rules: each word is allowed, the core splits the access: 3642
-  accepted: misaligned access, second word denied: mtval is the address of that word: 1531
-  accepted: mtval = 0 for an illegal instruction (allowed): 603
+OK seeds 200001..200235: 2110221 instructions equal to Spike (78641 below M-mode), 89826 traps, 124842 interrupts, 4492518 cycles
+  cause 1: 11891
+  cause 11: 1088
+  cause 2: 24099
+  cause 3: 2371
+  cause 5: 21450
+  cause 7: 25660
+  cause 8: 3267
+  instruction over two words directly after a write to mseccfg: 773
+  instruction over two words directly after a write to mstatus: 23182
+  instruction over two words directly after a write to pmpaddr: 7267
+  instruction over two words directly after a write to pmpcfg: 12792
+  interrupt 11: 52288
+  interrupt 3: 41414
+  interrupt 7: 31140
+  interrupt directly after the CSR write or xRET that enables or could enable it: 114481
+  load or store over two words directly after a write to mseccfg: 740
+  load or store over two words directly after a write to mseccfg, denied: 745
+  load or store over two words directly after a write to mstatus: 719
+  load or store over two words directly after a write to mstatus, denied: 2627
+  load or store over two words directly after a write to pmpaddr: 417
+  load or store over two words directly after a write to pmpaddr, denied: 1108
+  load or store over two words directly after a write to pmpcfg: 626
+  load or store over two words directly after a write to pmpcfg, denied: 2543
+  accepted: SC fails after another store, atomic, trap or xRET of this hart since LR (Zalrsc: SC may fail spuriously; not a constrained loop): 265
+  accepted: marchid is chosen by the implementation: 70
+  accepted: mcycle counts clock cycles: 399
+  accepted: mip shows the interrupt lines: 25
+  accepted: misaligned LR/SC/AMO: misaligned exception instead of access fault (A extension allows both): 3495
+  accepted: misaligned access over two PMP rules: each word is allowed, the core splits the access: 3775
+  accepted: misaligned access, second word denied: mtval is the address of that word: 1522
+  accepted: mtval = 0 for an illegal instruction (allowed): 790
   accepted: mtvec.MODE is WARL: this core has direct mode only: 118
 
 == compact configuration
-OK seeds 200001..200205: 2050000 instructions equal to Spike (173448 below M-mode), 70056 traps, 124374 interrupts, 3948466 cycles
-  cause 11: 1773
-  cause 2: 52031
-  cause 3: 4497
-  cause 5: 863
-  cause 7: 3552
-  cause 8: 7340
-  interrupt 11: 52077
-  interrupt 3: 40727
-  interrupt 7: 31570
-  interrupt directly after the CSR write or xRET that enables or could enable it: 114356
-  accepted: SC fails after another store, atomic, trap or xRET of this hart since LR (Zalrsc: SC may fail spuriously; not a constrained loop): 739
-  accepted: marchid is chosen by the implementation: 175
-  accepted: mcycle counts clock cycles: 656
-  accepted: mip shows the interrupt lines: 74
-  accepted: misaligned LR/SC/AMO: misaligned exception instead of access fault (A extension allows both): 4415
-  accepted: mtval = 0 for an illegal instruction (allowed): 2396
+OK seeds 200001..200205: 2050000 instructions equal to Spike (175301 below M-mode), 70521 traps, 123248 interrupts, 3945028 cycles
+  cause 11: 1262
+  cause 2: 53586
+  cause 3: 3725
+  cause 5: 823
+  cause 7: 3909
+  cause 8: 7216
+  interrupt 11: 52360
+  interrupt 3: 39753
+  interrupt 7: 31135
+  interrupt directly after the CSR write or xRET that enables or could enable it: 113331
+  accepted: SC fails after another store, atomic, trap or xRET of this hart since LR (Zalrsc: SC may fail spuriously; not a constrained loop): 776
+  accepted: marchid is chosen by the implementation: 194
+  accepted: mcycle counts clock cycles: 577
+  accepted: mip shows the interrupt lines: 64
+  accepted: misaligned LR/SC/AMO: misaligned exception instead of access fault (A extension allows both): 4729
+  accepted: mtval = 0 for an illegal instruction (allowed): 2511
   accepted: mtvec.MODE is WARL: this core has direct mode only: 103
 
 CSR addresses: all 4,096 were read in Machine mode. The core and Spike agree on which exist, except for optional
 ones that only Spike has: 320 (mcountinhibit), 7a3 and 7a8 (debug triggers), c01 and c81 (time), with PMP the
 CSRs of entries 16 to 63, and in the compact configuration 7a0 to 7a4.
 
-Planted bugs: 15 single changes, each in a copy of the RTL (tests/spike/plant.py; d default, s SECURE=1,
-c compact). All 15 were found, by the first difference shown. stale_pmp, irq_late, mtval_c and irq_squash
-undo parts of the fix in 18a3d91.
-epc_irq (s): DIFFERENCE seed 1 instruction 338: mepc: core 0000034e, Spike 0000034a
-mprv (s): DIFFERENCE seed 1 instruction 661: Spike traps, the core does not
-tor_end (s): DIFFERENCE seed 49 instruction 4523: Spike traps, the core does not
-instret_trap (d): DIFFERENCE seed 2 instruction 1713: register: core we=1 x12=00000791, Spike we=1 x12=0000068b
-irq_prio (d): DIFFERENCE seed 2 instruction 404: mcause: core 80000007, Spike 80000003
-tw (s): DIFFERENCE seed 25 instruction 4246: Spike traps, the core does not
-amo_max (c): DIFFERENCE seed 3 instruction 95: store: core [3007c]=ffffffeb/ffffffff, Spike [3007c]=27683871/ffffffff
+Planted bugs: 18 single changes, each in a copy of the RTL (tests/spike/plant.py; d default, s SECURE=1,
+c compact). All 18 were found, by the first difference shown. stale_pmp, irq_late, mtval_c and irq_squash
+undo parts of the fix in 18a3d91; sys_fields, sys_f3 and fence_f3 undo the three parts of the fix in 579c33a.
+epc_irq (s): DIFFERENCE seed 1 instruction 420: mepc: core 000003aa, Spike 000003a6
+mprv (s): DIFFERENCE seed 1 instruction 994: Spike traps, the core does not
+irq_prio (d): DIFFERENCE seed 1 instruction 337: mcause: core 80000007, Spike 80000003
+tor_end (s): DIFFERENCE seed 58 instruction 2819: the core traps, Spike does not
+instret_trap (d): DIFFERENCE seed 2 instruction 1835: register: core we=1 x12=00000817, Spike we=1 x12=000006ff
+amo_max (c): DIFFERENCE seed 2 instruction 968: store: core [300cc]=ffffffff/ffffffff, Spike [300cc]=00030087/ffffffff
+tw (s): DIFFERENCE seed 25 instruction 3572: Spike traps, the core does not
 mul_sign (d): DIFFERENCE seed 1 instruction 200: register: core we=1 x11=ffffffe1, Spike we=1 x11=00000000
-div_keep (s): DIFFERENCE seed 4 instruction 522: register: core we=1 x10=ffffffff, Spike we=1 x10=00000001
 mret_mpie (c): DIFFERENCE seed 1 instruction 88: mstatus: core 00000088, Spike 00000080
-stale_pmp (s): DIFFERENCE seed 1 instruction 895: Spike traps, the core does not
-irq_late (d): DIFFERENCE seed 1 instruction 1560: interrupt pending and enabled by the CSR write or xRET just executed, but the next instruction runs first
-mtval_c (c): DIFFERENCE seed 1 instruction 1666: mtval: core 08064633, Spike 00009e69
+div_keep (s): DIFFERENCE seed 1 instruction 1477: register: core we=1 x13=0000000c, Spike we=1 x13=00000000
+irq_late (d): DIFFERENCE seed 1 instruction 1860: interrupt pending and enabled by the CSR write or xRET just executed, but the next instruction runs first
+stale_pmp (s): DIFFERENCE seed 1 instruction 1000: Spike traps, the core does not
+mtval_c (c): DIFFERENCE seed 1 instruction 1469: mtval: core 08064633, Spike 00009e69
 irq_squash (d): DIFFERENCE seed 1 instruction 233: mstatus: core 00001888, Spike 00001880
 fencei (d): DIFFERENCE seed 1 instruction 163: encoding
+sys_f3 (d): DIFFERENCE seed 3 instruction 441: Spike traps, the core does not
+sys_fields (s): DIFFERENCE seed 1 instruction 98: Spike traps, the core does not
+fence_f3 (c): DIFFERENCE seed 4 instruction 776: Spike traps, the core does not

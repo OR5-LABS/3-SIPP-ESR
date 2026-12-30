@@ -6,37 +6,39 @@ Full pass/fail results for all verification suites. Recorded with **Verilator 5.
 
 ## Test Summary
 
-Every test run on the present core (RTL `18a3d91`), unless a row names another commit. "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
+Every test run on the present core (RTL `579c33a`), unless a row names another commit. "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
 
 | Test | Method | Result | Record |
 | :--- | :--- | :--- | :--- |
 | **Default configuration** |  |  |  |
-| Smoke, co-simulation, trace, Zcb, triggers, debug, AXI bridge, FPGA top and 29 directed programs (`run_tests.sh`) | simulation | all entries pass |  |
+| Smoke, co-simulation, trace, Zcb, triggers, debug, AXI bridge, FPGA top and 31 directed programs (`run_tests.sh`) | simulation | all entries pass |  |
 | FreeRTOS, five stages | simulation | pass, negative controls caught | [README.md](rtos/README.md) |
 | RISC-V architecture tests, `riscv-arch-test` `ff048d2`, Sail 0.17.1 | simulation | 192 of 192 | [certification_secure0.txt](tests/results/certification_secure0.txt) |
 | Upstream `riscv-tests` `d11abcf` | simulation | 112 of 113 |  |
-| Random Machine-mode programs in lockstep with an instruction-set model, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random Machine-mode programs in lockstep with an instruction-set model; divide sequences, long interrupts and undefined SYSTEM codes frequent | simulation | 2,000,000 instructions, 0 mismatches | [lockstep_579c33a.txt](tests/results/lockstep_579c33a.txt) |
 | Random programs compared with Spike, traps and interrupts included | simulation | 2,050,000 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
-| `riscv-formal` on RTL `18a3d91`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 10 cycles (24 for `liveness`) | [formal_secure0.txt](tests/results/formal_secure0.txt) |
-| At most one instruction is replaced by an interrupt before the next one retires, all three configurations (no debug trigger armed) | formal | proven for any number of cycles; the planted fault is found | [irq_once.sh](tests/formal/irq_once.sh) |
+| `riscv-formal`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 10 cycles (24 for `liveness`) | [formal_secure0.txt](tests/results/formal_secure0.txt) |
+| At most one instruction is replaced by an interrupt before the next one retires, all three configurations (no debug trigger armed) | formal | proven for any number of cycles; the planted fault is found | [formal_irq_once.txt](tests/results/formal_irq_once.txt) |
+| Instructions that only resemble `ECALL`, `EBREAK`, `MRET`, `WFI`, a CSR instruction or a fence end in an illegal-instruction trap, all three configurations | formal | proven for any number of cycles; 2 of 2 planted faults found | [formal_undef_system.txt](tests/results/formal_undef_system.txt) |
+| All 2<sup>30</sup> 32-bit and all 16-bit instruction codes through the decode logic (in User mode the SYSTEM opcode), compared with a reference made from the instruction listings, all three configurations | simulation | no difference: every code without an instruction traps, every defined one is accepted (harness not in this repository) | [all_codes.txt](tests/results/all_codes.txt) |
 | CoreMark and Dhrystone at 105 MHz | board | validated | [results](fpga/arty_bench/results/) |
 | **`SECURE=1`** (User mode, 8-region PMP) |  |  |  |
 | Privileged-architecture programs (`build.sh priv`) | simulation | 24 of 24 |  |
 | RISC-V architecture tests | simulation | 273 of 273 | [certification_secure1.txt](tests/results/certification_secure1.txt) |
 | Upstream `riscv-tests` | simulation | 113 of 113 |  |
-| Random Machine-mode programs in lockstep, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
-| Random Machine- and User-mode programs with PMP and Smepmp rules compared with Spike | simulation | 2,031,732 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
+| Random Machine-mode programs in lockstep; divide sequences, long interrupts and undefined SYSTEM codes frequent | simulation | 2,000,000 instructions, 0 mismatches | [lockstep_579c33a.txt](tests/results/lockstep_579c33a.txt) |
+| Random Machine- and User-mode programs with PMP and Smepmp rules compared with Spike | simulation | 2,110,221 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | PMP access faults: denied accesses always trap with the right cause and never reach the bus (8 entries, `mseccfg` = 0) | formal | proven for any number of cycles; 19 of 19 planted faults found | [formal_pmp.txt](tests/results/formal_pmp.txt) |
-| `riscv-formal` on RTL `18a3d91`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (29 for `liveness`; it failed at the former limit of 28, a longer legal delay, see the record) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
+| `riscv-formal`: consistency, RV32IMC, bit manipulation, `liveness` | formal | 110 of 110 within 12 to 14 cycles (29 for `liveness`; it failed at the former limit of 28, a longer legal delay, see the record) | [formal_secure1.txt](tests/results/formal_secure1.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
 | **Compact configuration** |  |  |  |
-| Smoke and 20 directed programs, FreeRTOS suite | simulation | all pass |  |
+| Smoke and 22 directed programs, FreeRTOS suite | simulation | all pass |  |
 | RISC-V architecture tests | simulation | 165 of 165 | [certification_compact.txt](tests/results/certification_compact.txt) |
 | Upstream `riscv-tests` | simulation | 76 pass; 37 test options it leaves out |  |
-| Random Machine-mode programs in lockstep, divide sequences and long interrupts frequent | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random Machine-mode programs in lockstep; divide sequences, long interrupts and undefined SYSTEM codes frequent | simulation | 2,000,000 instructions, 0 mismatches | [lockstep_579c33a.txt](tests/results/lockstep_579c33a.txt) |
 | Random Machine- and User-mode programs compared with Spike | simulation | 2,050,000 instructions, no difference beyond those the specification allows | [spike_lockstep.txt](tests/results/spike_lockstep.txt) |
 | Divide handshake | formal | proven for any number of cycles | [formal_divide.txt](tests/results/formal_divide.txt) |
-| `riscv-formal` on RTL `18a3d91`: consistency, RV32IMC, `liveness` | formal | 78 of 78 within 12 cycles (26 for `liveness`) | [formal_compact.txt](tests/results/formal_compact.txt) |
+| `riscv-formal`: consistency, RV32IMC, `liveness` | formal | 78 of 78 within 12 cycles (26 for `liveness`) | [formal_compact.txt](tests/results/formal_compact.txt) |
 | CoreMark and Dhrystone at 110 MHz | board | validated | [compact](fpga/arty_bench/results/compact/) |
 
 ---
@@ -51,8 +53,8 @@ Every test run on the present core (RTL `18a3d91`), unless a row names another c
 | `build.sh zcb` | All Zcb compressed instructions; negative control (corrupted expected value) fails with exit code 2 | **PASS** |
 | `build.sh trig` | `Sdtrig` execute-match and store-match triggers: 4 tests covering hit and miss cases | **PASS** |
 | `build.sh trigger` | Triggers that enter Debug Mode, armed over JTAG: PC breakpoint, store watchpoint, two near-miss negative controls | **PASS** |
-| `build.sh compact` | Smoke program and 20 directed programs on the compact configuration (no PMP, debug, triggers or bit manipulation) | **PASS** |
-| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **29/29 PASS** |
+| `build.sh compact` | Smoke program and 22 directed programs on the compact configuration (no PMP, debug, triggers or bit manipulation) | **PASS** |
+| `build.sh directed` | One program per bug found by random co-simulation or review (see below) | **31/31 PASS** |
 | `build.sh debug` | JTAG DTM + Debug Module: halt, GPR and memory read/write, resume, and single-step; 60 halts at varying points of a divide loop lose no instruction; halts and single steps lose no interrupt | **PASS** |
 | `build.sh priv` | 24 SECURE-mode directed tests: U-mode traps, PMP load/store/AMO/fetch faults, Smepmp MML, trigger breakpoints/watchpoints, user-trap delegation, `mtvec` base mode | **24/24 PASS** |
 | `build.sh axi` | AXI4-Lite master bridge against a slave BFM, including SLVERR fault injection | **PASS** |
@@ -66,6 +68,8 @@ Unless noted, each of these fails on an earlier revision of the core.
 
 | Program | Checks |
 | :--- | :--- |
+| `undef_system` | `ECALL`, `EBREAK`, `MRET` and `WFI` with a register field that is not zero, SYSTEM with `funct3` = 100 and MISC-MEM with `funct3` above 1 are illegal instructions, in Machine and in User mode; the defined ones still work |
+| `soc_undef_system` | the same on the default configuration, Machine mode |
 | `soc_irq_window` | an interrupt that a CSR write or `MRET` enables is taken before the next instruction |
 | `socs_irq_mret` | the same for `MRET` to User mode; no user instruction runs first |
 | `pmp_stale` | an access or instruction over two words, directly after a write to the PMP registers, `mseccfg` or `mstatus`, is checked with the new state |
@@ -95,6 +99,26 @@ Unless noted, each of these fails on an earlier revision of the core.
 | `wfi_tw` | `WFI` in User mode traps when `mstatus.TW` is set, and only then |
 | `zicntr` | `cycle` and `instret` can be read in Machine mode and are illegal in User mode |
 | `mcycle_write` | `mcycle` and `mcycleh` are writable (this one passed before, too) |
+
+---
+
+## Reserved codes that were executed
+
+Before `579c33a` the decoder accepted three groups of reserved codes in all configurations. Each now raises an
+illegal-instruction exception (cause 2, the instruction in `mtval`), as Spike does.
+
+| Codes | What they did before |
+| :--- | :--- |
+| `ECALL`, `EBREAK`, `MRET`, `WFI` with `rd` or `rs1` not zero, for example `0x000000f3` | the same as the instruction they resemble |
+| SYSTEM with `funct3` = 100 and bits 31:20 naming a CSR, for example `0x300040f3` | read the CSR into `rd`; with `rs1` not zero the value was also written back, which sets a running counter back |
+| MISC-MEM with `funct3` 2 to 7, for example the cache-block instructions, which this core does not have | nothing |
+
+The unprivileged specification leaves the behaviour of reserved codes open, so no program that uses defined
+instructions was affected. But software that tries an instruction to find out whether it exists got a wrong answer. The earlier
+random tests had never produced such codes; both generators do now, and find each of the three on the old RTL. The check
+of the SYSTEM codes is one register bit, decided while the instruction is fetched, next to the check of the CSR address; the check
+of the MISC-MEM codes is in the decoder.
+`FENCE` and `FENCE.I` ignore their unused fields, as the specification asks.
 
 ---
 
@@ -148,7 +172,7 @@ random instructions had not produced this sequence.
 
 The RISC-V Architectural Certification Tests (`riscv-arch-test` commit `ff048d2`, the successor
 of the riscof suite) are self-checking programs whose expected values come from the Sail
-reference model (0.17.1). Run in simulation (Verilator 5.036) on RTL commit `18a3d91`.
+reference model (0.17.1). Run in simulation (Verilator 5.036) on RTL commit `579c33a`.
 
 | Configuration | Result | Per group |
 | :--- | :---: | :--- |
@@ -183,13 +207,13 @@ Details: [`rtos/README.md`](rtos/README.md).
 
 ## Benchmark Results
 
-Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `18a3d91`), code and data in on-chip block RAM, GCC 14.2.0.
+Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `579c33a`), code and data in on-chip block RAM, GCC 14.2.0.
 
 | Benchmark | Per MHz | At 105 MHz |
 | :--- | :---: | :---: |
 | **CoreMark 1.0**, `rv32imc` | **3.605 CoreMark/MHz** | 378.5 CoreMark |
 | **CoreMark 1.0**, `rv32im` | **3.755 CoreMark/MHz** | 394.3 CoreMark |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS |
+| **Dhrystone 2.1** (1,000,000 runs, no inlining) | **1.725 DMIPS/MHz** | 181.1 DMIPS |
 
 CoreMark ran 5,250 iterations (13.3 s) with the unmodified EEMBC sources.
 

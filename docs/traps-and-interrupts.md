@@ -9,7 +9,7 @@ is recorded in `mepc` (or `uepc` for a delegated user trap).
 | Cause | Condition |
 |-------|-----------|
 | 1 | instruction access / PMP fault |
-| 2 | illegal instruction |
+| 2 | illegal instruction, including reserved codes such as `ECALL` with a register field that is not zero |
 | 3 | breakpoint (`EBREAK`, or a hardware trigger) |
 | 4 | misaligned `LR.W` |
 | 5 | load access / PMP fault |

@@ -77,8 +77,8 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | | Default | Compact |
 | :--- | :---: | :---: |
 | Clock (timing met) | 105 MHz | 110 MHz |
-| LUTs | 5,053 | **2,935** |
-| Registers | 1,739 | 1,134 |
+| LUTs | 5,225 | **2,969** |
+| Registers | 1,741 | 1,144 |
 | DSP blocks | 4 | 4 |
 | Block RAM | 0 | 0 |
 | ISA | RV32IMACB, M-mode | RV32IMAC, M and U mode |
@@ -95,6 +95,7 @@ All parameters, including the compact and `SECURE` configurations: [docs/configu
 | RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **192 / 192**; `SECURE=1` **273 / 273**; compact **165 / 165** |
 | Random programs compared with Spike, User mode and PMP included | 2 million instructions per configuration, no difference beyond those the specification allows |
 | Random Machine-mode programs in lockstep with a reference model | 2 million instructions per configuration, 0 mismatches |
+| All 32-bit and 16-bit instruction codes against a reference | no difference in any configuration |
 | Bounded formal verification (`riscv-formal`) | **110 / 110** checks; `SECURE=1` **110 / 110**; compact **78 / 78** |
 | Divide handshake, proof by induction | proven for all configurations |
 | PMP access faults (`SECURE=1`), proof by induction | proven for 8 entries, Smepmp not included |

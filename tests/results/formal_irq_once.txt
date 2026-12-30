@@ -1,0 +1,7 @@
+tests/formal/irq_once.sh on RTL commit 579c33a (hash 0d7b93884a6c7af2), solver boolector
+default: PASS successful proof by k-induction
+secure: PASS successful proof by k-induction
+compact: PASS successful proof by k-induction
+secure_cover: PASS reached cover statement irq_once.V_div,reached cover statement irq_once.V_long
+planted_bug: FAIL failed assertion irq_once.I_off
+planted_bug: a trap that leaves mstatus.MIE set; the proof must fail.

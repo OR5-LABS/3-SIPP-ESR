@@ -1,0 +1,21 @@
+tests/formal/undef_system.sh on RTL commit 579c33a (hash 0d7b93884a6c7af2), k-induction, solver yices. All inputs free.
+The branch predictor tables are smaller than in the core (BTB_BITS=2, BHT_BITS=5); they do not take part in the property.
+
+default: PROVED (base PASSED, induction PASSED, k=2; expected PROVED)
+secure: PROVED (base PASSED, induction PASSED, k=2; expected PROVED)
+secure_user_traps: PROVED (base PASSED, induction PASSED, k=2; expected PROVED)
+compact: PROVED (base PASSED, induction PASSED, k=2; expected PROVED)
+cover: 7 reached, 0 not reached
+fault_fields: FAIL (base FAILED, induction FAILED, k=2; expected FAIL) A_trap
+fault_funct3: FAIL (base FAILED, induction FAILED, k=2; expected FAIL) A_quiet A_trap
+
+Proven, for any program, any memory contents and any number of cycles, when the instruction is about to execute and is
+neither replaced by an interrupt nor stopped by a PMP fetch fault or an execute trigger:
+  SYSTEM with funct3 = 0 or 100 that is not exactly ECALL, EBREAK, MRET or WFI (with USER_TRAPS=1 also URET), and
+  MISC-MEM with funct3 above 1, end in an exception with cause 2 and the instruction in mtval; they do not
+  complete, write no CSR and no memory and do not enter Debug Mode (EBREAK forms with dcsr.ebreakm = 1 included)
+  the defined ones, and FENCE and FENCE.I with any value in their other fields, are not trapped by this check
+CSR addresses are not part of this proof; all of them are read and written in the check of all codes (all_codes.txt).
+
+cover: the cases really occur (seven, among them an EBREAK form with dcsr.ebreakm = 1, and C.EBREAK).
+fault_fields: the check of rd and rs1 taken out, as before 579c33a. fault_funct3: funct3 = 100 treated as a CSR instruction, as before.

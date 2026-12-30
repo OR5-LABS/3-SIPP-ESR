@@ -68,7 +68,8 @@ external debug, triggers or event counters. The parameters are in one place,
 `rtl/three_sipp_esr_compact.svh`; compile the SoC with `-DTHREE_SIPP_ES_COMPACT` to use them.
 The default configuration is not affected by any of this.
 
-On the board (Arty A7-100T, full build of `18a3d91`): **110 MHz, 2,935 LUTs**, 3.755 CoreMark/MHz `rv32im`, 3.605 `rv32imc`, 1.725 DMIPS/MHz. Logs: [fpga/arty_bench/results/compact/](../fpga/arty_bench/results/compact/).
+On the board (Arty A7-100T, full build of `579c33a`): **110 MHz, 2,969 LUTs**, 3.755 CoreMark/MHz `rv32im`, 3.605 `rv32imc`, 1.725 DMIPS/MHz. Logs: [fpga/arty_bench/results/compact/](../fpga/arty_bench/results/compact/).
+The build of the previous RTL (`18a3d91`) had 2,935 LUTs; the build script changed at the same time (0.4 ns extra margin, second routing pass).
 
 Earlier estimates (RTL `7d4cf72`):
 

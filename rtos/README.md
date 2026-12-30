@@ -64,7 +64,7 @@ python3 rtos/run_stress.py
 
 ## 3. Measured Timing Characteristics
 
-> Simulation of RTL `18a3d91`: 20 samples of one scenario. These are observed values, not
+> Simulation of RTL `579c33a`: 20 samples of one scenario. These are observed values, not
 > worst-case bounds; a divide or a multi-beat access in progress delays an interrupt further.
 
 From the Stage 4 cycle-accurate characterization ([`rtos/timing_results.json`](timing_results.json)):

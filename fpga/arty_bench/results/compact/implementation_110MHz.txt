@@ -1,5 +1,5 @@
-RTL commit 18a3d91, compact configuration (SECURE=1 LOAD_STALL=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11), xc7a100tcsg324-1, Vivado 2023.2, 110 MHz
-RESULT clk=110MHz mode=full WNS=0.254 WHS=0.048
+RTL commit 579c33a, compact configuration (SECURE=1 LOAD_STALL=1 ZB=0 DEBUG=0 TRIGGERS=0 HPM=0 NPMP=0 FAST_DIV=1 SMALL=1 BTB_TGTW=19 BTB_TAGW=11), xc7a100tcsg324-1, Vivado 2023.2, 110 MHz
+RESULT clk=110MHz WNS=0.329 WHS=0.039 (placed and routed against 0.4 ns of extra margin; these figures are without it)
 |    Instance    |         Module        | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
-| arty_top       |                 (top) |       2996 |       2826 |     170 |    0 | 1269 |     24 |      0 |          4 |
-|     u_core     |    three_sipp_es_core |       2935 |       2765 |     170 |    0 | 1134 |      0 |      0 |          4 |
+| arty_top       |                 (top) |       3038 |       2868 |     170 |    0 | 1279 |     24 |      0 |          4 |
+|     u_core     |    three_sipp_es_core |       2969 |       2799 |     170 |    0 | 1144 |      0 |      0 |          4 |

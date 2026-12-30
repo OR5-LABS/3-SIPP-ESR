@@ -1,4 +1,4 @@
-tests/formal/pmp_access.sh on RTL commit 18a3d91 (hash b649bbdafc2b5338), k-induction
+tests/formal/pmp_access.sh on RTL commit 579c33a (hash 0d7b93884a6c7af2), k-induction
 8 entries (SOLVER=boolector): PMP access, 8 entries: PROVED (k=3)
 2 entries: PMP access, 2 entries: PROVED (k=3)
 Control, RTL before the fix (72f9bc7), 2 entries: NOT PROVED

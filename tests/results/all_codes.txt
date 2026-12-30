@@ -1,0 +1,44 @@
+Every instruction code through the decode logic of 3-SIPP-ESR, compared with a reference. RTL commit 579c33a (hash 0d7b93884a6c7af2), Verilator 5.036.
+
+How: the registers between the fetched word and the illegal-instruction signal are made transparent in a copy of the RTL, so that
+the unchanged logic answers for one code after another. The reference is made from the instruction listings of the RISC-V opcode
+database for the extensions of the configuration. It was itself compared with Spike, with all extensions of this core switched on:
+every 32-bit code in Machine mode, the SYSTEM opcode also in User mode, and every 16-bit code; which CSR addresses exist is a
+choice of the core and was left out. The only difference are the SHA-512 instructions of Zknh, which this core does not have
+and the reference leaves out on purpose. That the check of the SYSTEM fields, which the core makes one stage earlier, always belongs to
+the instruction in execution is proven in formal_undef_system.txt.
+"declared" = part of an extension of this configuration, or a HINT.
+
+== default configuration
+-- privilege M, TW/TVM/TSR 000: 1073741824 32-bit codes (all), 16-bit codes all
+  CSRs read : 300-301 304-305 310 323-344 7a0-7a2 7a4 b00 b02-b1f b80 b82-b9f c00 c02 c80 c82 f11-f15
+  CSRs write: 300-301 304-305 310 323-344 7a0-7a2 7a4 b00 b02-b1f b80 b82-b9f
+result: every code answered
+== SECURE=1
+-- privilege U, TW/TVM/TSR 000: 33554432 32-bit codes (SYSTEM opcode), 16-bit codes all
+  CSRs read :
+  CSRs write:
+-- privilege U, TW/TVM/TSR 100: 33554432 32-bit codes (SYSTEM opcode), 16-bit codes all
+  WFI, both allowed: 0x10500073 core traps
+  CSRs read :
+  CSRs write:
+-- privilege M, TW/TVM/TSR 000: 1073741824 32-bit codes (all), 16-bit codes all
+  CSRs read : 300-301 304-306 30a 310 31a 323-344 3a0-3a3 3b0-3bf 747 757 7a0-7a2 7a4 b00 b02-b1f b80 b82-b9f c00 c02 c80 c82 f11-f15
+  CSRs write: 300-301 304-306 30a 310 31a 323-344 3a0-3a3 3b0-3bf 747 757 7a0-7a2 7a4 b00 b02-b1f b80 b82-b9f
+result: every code answered
+== compact configuration
+-- privilege U, TW/TVM/TSR 000: 33554432 32-bit codes (SYSTEM opcode), 16-bit codes all
+  CSRs read :
+  CSRs write:
+-- privilege U, TW/TVM/TSR 100: 33554432 32-bit codes (SYSTEM opcode), 16-bit codes all
+  WFI, both allowed: 0x10500073 core traps
+  CSRs read :
+  CSRs write:
+-- privilege M, TW/TVM/TSR 000: 1073741824 32-bit codes (all), 16-bit codes all
+  CSRs read : 300-301 304-306 30a 310 31a 323-344 b00 b02-b1f b80 b82-b9f c00 c02 c80 c82 f11-f15
+  CSRs write: 300-301 304-306 30a 310 31a 323-344 b00 b02-b1f b80 b82-b9f
+result: every code answered
+
+Differences: none. No code without a declared instruction is accepted, no declared instruction or HINT traps. Not covered: what the
+instruction does, and that the signal leads to the right cause and mtval; the other tests cover that.
+WFI in User mode with mstatus.TW = 1 may trap or not; this core traps. 7a0 to 7a4 are the debug triggers.
