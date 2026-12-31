@@ -22,7 +22,8 @@
 
 
 module three_sipp_es_debug #(
-  parameter logic [31:0] IDCODE = 32'h4D49_5355   // "MIST", bit0=1 per JTAG
+  parameter logic [31:0] IDCODE = 32'h4D49_5355,   // "MIST", bit0=1 per JTAG
+  parameter bit          FPR    = 1'b0           // the hart has floating-point registers
 )(
   input  wire        clk,
   input  wire        rst,
@@ -142,7 +143,8 @@ module three_sipp_es_debug #(
 
   // tdo (LSB-first shift out)
   always_comb begin
-    case (ir)
+    if (tap == SHF_IR) tdo = ir_shift[0];
+    else case (ir)
       IR_IDCODE: tdo = dr[0];
       IR_DTMCS : tdo = dr[0];
       IR_DMI   : tdo = dr[0];
@@ -154,7 +156,8 @@ module three_sipp_es_debug #(
   // 5. Debug Module register file
   // ==========================================================================
   reg        dmactive, ndmreset_r, haltreq_r;
-  reg        resumeack;                 // sticky: hart acknowledged a resume
+  reg        resumeack;                 // the hart has resumed since the last resume request
+  reg        resume_wait;               // resume request given, hart not yet seen running
   reg        havereset;
   assign dbg_haltreq = haltreq_r & dmactive;
   assign ndmreset    = ndmreset_r;
@@ -192,7 +195,7 @@ module three_sipp_es_debug #(
       10'd0, 10'd0, 2'd0, ndmreset_r, dmactive };
 
   wire [31:0] abstractcs_val = {
-      3'd0, 5'd0 /*progbufsize*/, 11'd0, abs_busy, 1'b0, cmderr, 4'd1 /*datacount*/ };
+      3'd0, 5'd0 /*progbufsize*/, 11'd0, abs_busy, 1'b0, cmderr, 4'd0, 4'd1 /*datacount*/ };
 
   wire [31:0] sbcs_val = {
       3'd1 /*sbversion*/, 6'd0, 1'b0 /*sbbusyerror*/, 1'b0 /*sbbusy*/,
@@ -226,11 +229,19 @@ module three_sipp_es_debug #(
   reg [ABITS-1:0]  dmi_we_addr;
   reg [31:0]       dmi_we_data;
 
+  function reg_ok(input [15:0] r);       // CSRs, x0 to x31, f0 to f31 with FPR
+    reg_ok = (r[15:12] == 4'h0) || (r[15:5] == 11'h080) || (FPR && r[15:5] == 11'h081);
+  endfunction
+
   task start_access_reg(input [31:0] cmd);
     begin
       // Access Register: regno[15:0], write[16], transfer[17], aarsize[22:20]
-      if (cmd[31:24] != 8'd0) begin
-        cmderr <= 3'd2;                  // only cmdtype 0 supported
+      if (cmderr != 3'd0) begin
+        // ignored until the debugger clears the error
+      end else if (cmd[31:24] != 8'd0 || (cmd[17] && (cmd[22:20] != 3'd2 || !reg_ok(cmd[15:0])))) begin
+        cmderr <= 3'd2;                  // supported: Access Register, 32 bits, CSRs and registers
+      end else if (!dbg_halted) begin
+        cmderr <= 3'd4;                  // the hart has to be halted
       end else if (cmd[17] /*transfer*/) begin
         abs_busy     <= 1'b1;
         dbg_ar_regno <= cmd[11:0];
@@ -245,7 +256,7 @@ module three_sipp_es_debug #(
 
   always @(posedge clk) begin
     if (rst) begin
-      dmactive<=0; ndmreset_r<=0; haltreq_r<=0; resumeack<=0; havereset<=0;
+      dmactive<=0; ndmreset_r<=0; haltreq_r<=0; resumeack<=0; resume_wait<=0; havereset<=0;
       abs_busy<=0; cmderr<=0; data0<=0; dbg_resumereq<=0;
       dbg_ar_valid<=0; dbg_ar_write<=0; dbg_ar_csr<=0; dbg_ar_regno<=0; dbg_ar_wdata<=0;
       dm_mem_valid<=0; dm_mem_write<=0; dm_mem_addr<=0; dm_mem_wdata<=0;
@@ -255,6 +266,7 @@ module three_sipp_es_debug #(
     end else begin
       dbg_resumereq <= 1'b0;             // pulse
       dmi_we_pulse  <= 1'b0;
+      if (resume_wait && !dbg_resumereq && !dbg_halted) begin resumeack <= 1'b1; resume_wait <= 1'b0; end
 
       // ---- TAP-driven DMI capture/shift/update ----------------------------
       if (tck_rise) begin
@@ -280,6 +292,10 @@ module three_sipp_es_debug #(
               if (dmi_op == 2'd1) begin                 // read
                 dmi_rdata <= dm_read(dmi_addr);
                 dmi_rstat <= 2'd0;
+                if (dmi_addr == 7'h3c && sbreadondata) begin   // the next word
+                  dm_mem_valid<=1; dm_mem_write<=0; dm_mem_addr<=sbaddress0;
+                  eng <= E_SB_RD;
+                end
               end else if (dmi_op == 2'd2) begin        // write
                 dmi_we_pulse <= 1'b1;
                 dmi_we_addr  <= dmi_addr;
@@ -298,18 +314,21 @@ module three_sipp_es_debug #(
           7'h04: data0 <= dmi_we_data;                       // data0
           7'h10: begin                                        // dmcontrol
                    dmactive   <= dmi_we_data[0];
-                   if (!dmi_we_data[0]) begin haltreq_r<=0; ndmreset_r<=0; end
+                   if (!dmi_we_data[0]) begin
+                     haltreq_r<=0; ndmreset_r<=0; cmderr<=0; resumeack<=0; resume_wait<=0;
+                   end
                    else begin
                      ndmreset_r <= dmi_we_data[1];
                      haltreq_r  <= dmi_we_data[31];
-                     if (dmi_we_data[30] && dbg_halted) begin // resumereq
-                       dbg_resumereq <= 1'b1; resumeack <= 1'b1;
+                     if (dmi_we_data[30] && !dmi_we_data[31]) begin // resumereq, without haltreq
+                       dbg_resumereq <= dbg_halted; resumeack <= 1'b0; resume_wait <= 1'b1;
                      end
                      if (dmi_we_data[28]) havereset <= 1'b0;  // ackhavereset
                    end
                  end
-          7'h16: if (dmi_we_data[8]) cmderr <= 3'd0;          // abstractcs W1C cmderr
+          7'h16: cmderr <= cmderr & ~dmi_we_data[10:8];       // abstractcs W1C cmderr
           7'h17: if (!abs_busy) start_access_reg(dmi_we_data);// command
+                 else if (cmderr == 3'd0) cmderr <= 3'd1;
           7'h38: begin                                        // sbcs
                    sbreadonaddr    <= dmi_we_data[20];
                    sbaccess        <= dmi_we_data[19:17];

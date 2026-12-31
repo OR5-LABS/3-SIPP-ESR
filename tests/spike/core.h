@@ -29,5 +29,5 @@ static const char *accept(int csr, u32 d, u32 s, u32 written, Ref &r) {
 static const char *accept_read(u32 csr, u32 d, u32 s, u32 mip) { (void)s;
   if (csr == 0xB00 || csr == 0xC00 || csr == 0xB80 || csr == 0xC80) return "mcycle counts clock cycles";
   if (csr == 0x344 && d == ((mip & 1) << 7 | (mip >> 1 & 1) << 3 | (mip >> 2 & 1) << 11)) return "mip shows the interrupt lines";
-  if (csr == 0xF12 && d == 0x41535452) return "marchid is chosen by the implementation";
+  if (csr == 0xF12 && d == 0) return "marchid reads zero";
   return nullptr; }

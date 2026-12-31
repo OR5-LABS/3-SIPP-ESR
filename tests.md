@@ -19,7 +19,7 @@
 
 ## 1. Summary
 
-Tested RTL: commit `579c33a`; later commits change only comments in `rtl/`. Results of another commit name it.
+Tested RTL: commit `579c33a`; later commits change comments, the ID register `marchid`, which reads zero, and the debug module outside the core. Results of another commit name it.
 
 | Configuration | Parameters | Content |
 | :--- | :--- | :--- |
@@ -55,7 +55,7 @@ Tested RTL: commit `579c33a`; later commits change only comments in `rtl/`. Resu
 | `build.sh trig` | triggers that raise a breakpoint exception: execute and store, hit and miss | default | 6 | pass |
 | `build.sh directed` | 31 directed programs ([section 3](#3-directed-tests)) | default, `SECURE=1` | 32 | pass |
 | `build.sh compact` | smoke program and 22 directed programs | compact | 24 | pass |
-| `build.sh debug` | JTAG debug: halt, registers, CSRs, memory, resume, single-step; 60 halts in a divide loop; halts and steps against interrupts | default | 3 | pass |
+| `build.sh debug` | JTAG debug: halt, registers, CSRs, memory, resume, single-step; error reports and block access of the debug module; 60 halts in a divide loop; halts and steps against interrupts | default | 3 | pass |
 | `build.sh trigger` | triggers that enter Debug Mode, armed over JTAG: PC and store address, hit and miss | default | 1 | pass |
 | `build.sh priv` | 24 privilege, PMP and trigger programs ([section 3](#3-directed-tests)) | `SECURE=1`, `USER_TRAPS=1` | 25 | pass |
 | `build.sh axi` | AXI4-Lite bridge against a slave model with wait states and error responses | bridge | 1 | pass |

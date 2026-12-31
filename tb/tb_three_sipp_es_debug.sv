@@ -46,11 +46,12 @@ module tb_three_sipp_es_debug;
       tck_cyc(1,0); tck_cyc(0,0);
     end
   endtask
+  reg [4:0] ir_cap;                                // shifted out by the last scan_ir
   task automatic scan_ir(input [4:0] irval);
     int k; begin
       tck_cyc(1,0); tck_cyc(1,0); tck_cyc(0,0);
       while (dut.u_dbg.tap != 11) tck_cyc(0,0);
-      for (k=0;k<5;k++) tck_cyc((k==4)?1'b1:1'b0, irval[k]);
+      for (k=0;k<5;k++) begin ir_cap[k] = tdo; tck_cyc((k==4)?1'b1:1'b0, irval[k]); end
       tck_cyc(1,0); tck_cyc(0,0);
     end
   endtask
@@ -150,10 +151,45 @@ module tb_three_sipp_es_debug;
       else $display("[DBG] ok   single-step: one instruction (%0d -> %0d)", x1_a, x1_b);
     end
     dmi_write(DATA0, 32'h0); dmi_write(COMMAND, arcmd(1'b1, 16'h07b0));
+    // debug module rules that a debugger relies on
+    scan_ir(5'h11);
+    check("IR capture", {27'd0, ir_cap}, 32'h1);
+    dmi_read(7'h11, v); if (!v[9]) begin dmi_write(7'h10, 32'h8000_0001); repeat (200) @(posedge clk); end
+    dmi_write(7'h17, 32'h0033_1001);                // 64-bit access: not supported
+    dmi_read(7'h16, v); check("abstractcs, 64-bit access", v, 32'h0000_0201);
+    dmi_write(7'h04, 32'h1234_5678);
+    dmi_write(7'h17, arcmd(1'b0, 16'h1001));        // ignored while cmderr is set
+    dmi_read(7'h04, v); check("command after an error", v, 32'h1234_5678);
+    dmi_write(7'h16, 32'h0000_0700);
+    dmi_read(7'h16, v); check("abstractcs, error cleared", v, 32'h0000_0001);
+    dmi_write(7'h17, 32'h0222_0000);                // access memory: not supported
+    dmi_read(7'h16, v); check("abstractcs, access memory", v, 32'h0000_0201);
+    dmi_write(7'h16, 32'h0000_0200);
+    dmi_read(7'h16, v); check("abstractcs, bit 9 cleared", v, 32'h0000_0001);
+    // block write and read with autoincrement
+    dmi_write(7'h38, 32'h0005_0000); dmi_write(7'h39, 32'h8000_7100);
+    dmi_write(7'h3c, 32'h0000_00A1); dmi_write(7'h3c, 32'h0000_00B2); dmi_write(7'h3c, 32'h0000_00C3);
+    dmi_write(7'h38, 32'h0015_8000); dmi_write(7'h39, 32'h8000_7100);
+    dmi_read(7'h3c, v); check("block read, word 0", v, 32'h0000_00A1);
+    dmi_read(7'h3c, v); check("block read, word 1", v, 32'h0000_00B2);
+    dmi_read(7'h3c, v); check("block read, word 2", v, 32'h0000_00C3);
+    dmi_write(7'h38, 32'h0004_0000);
+    // resume acknowledge; a register access needs a halted hart
+    dmi_write(7'h04, 32'h0); dmi_write(7'h17, arcmd(1'b1, 16'h07b0));  // dcsr.step = 0
+    dmi_write(7'h10, 32'hC000_0001);                // resumereq together with haltreq: stays halted
+    dmi_read(7'h11, v); check("resumereq with haltreq", {30'd0, v[9:8]}, 32'h3);
+    dmi_write(7'h10, 32'h4000_0001);
+    dmi_read(7'h11, v); check("resume acknowledged", {30'd0, v[17:16]}, 32'h3);
+    dmi_write(7'h17, arcmd(1'b0, 16'h1001));
+    dmi_read(7'h16, v); check("abstractcs, running hart", v, 32'h0000_0401);
+    dmi_write(7'h10, 32'h0000_0000); dmi_write(7'h10, 32'h0000_0001);  // reset of the debug module
+    dmi_read(7'h16, v); check("abstractcs after dmactive = 0", v, 32'h0000_0001);
+    dmi_read(7'h11, v); check("resumeack after dmactive = 0", {30'd0, v[17:16]}, 32'h0);
+
 
     if (errors == 0) $display("DEBUG: PASS");
     else             $display("DEBUG: FAIL (%0d errors)", errors);
     $finish;
   end
-  initial begin #800000; $display("DEBUG: FAIL (timeout)"); $finish; end
+  initial begin #2000000; $display("DEBUG: FAIL (timeout)"); $finish; end
 endmodule

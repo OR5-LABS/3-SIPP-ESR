@@ -18,7 +18,7 @@ watchpoints.
 
 The DTM/DM (`rtl/three_sipp_esr_debug.sv`) follows the 0.13 debug specification
 with
-abstract register access and 32-bit system bus access; in the reference SoC the system bus
+32-bit abstract register access and 32-bit system bus access, single and in blocks; in the reference SoC the system bus
 reaches IMEM and DRAM. It is tested in simulation with a bit-banged JTAG testbench.
 `build.sh debug` halts the core, reads and writes GPRs and memory, single-steps,
 resumes, and checks that a halt during a divide loses nothing.

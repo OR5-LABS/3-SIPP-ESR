@@ -201,7 +201,7 @@ module three_sipp_es_csr
       CSR_MHPMEVENT5 : csr_rdata = {26'd0, mhpmevent[5]};
       CSR_MHPMEVENT6 : csr_rdata = {26'd0, mhpmevent[6]};
       CSR_MVENDORID: csr_rdata = '0;
-      CSR_MARCHID  : csr_rdata = 32'h41535452;   // "ASTR"
+      CSR_MARCHID  : csr_rdata = '0;
       CSR_MHARTID  : csr_rdata = '0;
       default      : csr_rdata = '0;
     endcase
