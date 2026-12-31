@@ -50,5 +50,4 @@ rtos/build/
 
 # Output of test and benchmark runs
 results/
-docs/rtos-verification/results*
 rtos/timing_results.json

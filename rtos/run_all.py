@@ -10,8 +10,8 @@
 #   - Stage 5: Stress Testing & Schedulability (overload negative control)
 #
 # Emits:
-#   - docs/rtos-verification/results.json
-#   - docs/rtos-verification/results_junit.xml
+#   - build/rtos/results.json
+#   - build/rtos/results_junit.xml
 # Exits with 0 on complete pass, 1 on any failure.
 # ============================================================================
 import shutil
@@ -21,9 +21,9 @@ import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.dirname(HERE)
 BUILD_SH = os.path.join(HERE, "build_rtos.sh")
-DOCS_DIR = os.path.join(CORE, "docs", "rtos-verification")
+OUT_DIR = os.path.join(CORE, "build", "rtos")
 
-os.makedirs(DOCS_DIR, exist_ok=True)
+os.makedirs(OUT_DIR, exist_ok=True)
 
 def sh(cmd, **kw):
     return subprocess.run(cmd, cwd=CORE, capture_output=True, text=True, **kw)
@@ -168,7 +168,7 @@ def main():
     }
 
     # Save JSON results
-    json_path = os.path.join(DOCS_DIR, "results.json")
+    json_path = os.path.join(OUT_DIR, "results.json")
     with open(json_path, "w") as f:
         json.dump(results, f, indent=2)
 
@@ -198,7 +198,7 @@ def main():
         })
         ET.SubElement(tc, "skipped", {"message": u["reason"]})
 
-    xml_path = os.path.join(DOCS_DIR, "results_junit.xml")
+    xml_path = os.path.join(OUT_DIR, "results_junit.xml")
     tree = ET.ElementTree(ts_elem)
     tree.write(xml_path, encoding="utf-8", xml_declaration=True)
 

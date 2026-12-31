@@ -70,17 +70,6 @@ event counters are switched off. The parameters are in one place,
 `rtl/three_sipp_esr_compact.svh`; compile the SoC with `-DTHREE_SIPP_ES_COMPACT` to use them.
 
 On the board (Arty A7-100T, full build of `579c33a`): **110 MHz, 2,969 LUTs**, 3.755 CoreMark/MHz `rv32im`, 3.605 `rv32imc`, 1.725 DMIPS/MHz.
-The build of the previous RTL (`18a3d91`) had 2,935 LUTs; the build script changed at the same time (0.4 ns extra margin, second routing pass).
-
-Earlier estimates (RTL `7d4cf72`):
-
-| | Compact | Source |
-| :--- | :--- | :--- |
-| LUTs / registers, core | **2,948** / 1,151 | quick place and route at 110 MHz |
-| LUTs / registers, whole benchmark design | 3,018 / 1,286 | same run |
-| Clock | 109.4 MHz (WNS -0.052 ns at 110 MHz) | same run |
-| CoreMark/MHz | 3.604 (`rv32imc`), 3.755 (`rv32im`) | simulation, 10 iterations |
-| DMIPS/MHz | 1.724 (`rv32im`) | simulation, 20,000 runs |
 
 Per MHz it is as fast as the default configuration: it keeps the 128-entry BTB and the fast
 divider. The area comes from the features left out and from `SMALL=1`, which builds the same

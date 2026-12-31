@@ -121,14 +121,3 @@ rtos/
 ├── run_stress.py             # Stage 5 stress & negative control runner
 └── run_all.py                # Runs all five stages
 ```
-
----
-
-## 6. Reports of 2026-10-18
-
-These reports describe the RTL of 2026-10-18, before the synchronous-memory pipeline:
-* **Baseline Report:** [`docs/rtos-verification/baseline.md`](../docs/rtos-verification/baseline.md)
-* **Interrupt Report:** [`docs/rtos-verification/timer-interrupt.md`](../docs/rtos-verification/timer-interrupt.md)
-* **Timing Measurements:** [`docs/rtos-verification/timing-instrumentation.md`](../docs/rtos-verification/timing-instrumentation.md)
-* **Stress Workload:** [`docs/rtos-verification/schedulability.md`](../docs/rtos-verification/schedulability.md)
-* **Summary Report:** [`docs/rtos-verification/report.md`](../docs/rtos-verification/report.md)

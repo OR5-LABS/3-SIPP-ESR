@@ -15,8 +15,7 @@
 11. [Board measurements](#11-board-measurements)
 12. [FPGA implementation](#12-fpga-implementation)
 13. [Tool versions](#13-tool-versions)
-14. [Errors found and fixed](#14-errors-found-and-fixed)
-15. [Reproducing the results](#15-reproducing-the-results)
+14. [Reproducing the results](#14-reproducing-the-results)
 
 ## 1. Summary
 
@@ -285,8 +284,6 @@ The decode logic answers for one code after another; the answer (trap or accept)
 
 Every code without an instruction traps, and every defined instruction and HINT is accepted.
 
-The same check on the RTL before the fix (`07a4034`) finds 25,277,724 accepted codes without an instruction in the default configuration, 25,303,324 with `SECURE=1` and 25,276,700 in the compact one, all in the three groups of the last row of [section 14](#14-errors-found-and-fixed).
-
 In addition, 232,619 codes were executed by a program on the unmodified default core, with a trap handler that reads `mcause`, `mtval` and `mepc`: all 16-bit codes, every `rd` and `rs1` value of `ECALL`, `EBREAK`, `MRET`, `SRET` and `WFI`, and about 180,000 random 32-bit codes. There were 0 differences.
 
 ## 10. Test bench quality
@@ -317,7 +314,6 @@ Single errors planted in a copy of the RTL ([plant.py](tests/spike/plant.py)), f
 | Test | Planted errors or control | Result |
 | :--- | :--- | :--- |
 | PMP proof | 19 errors: missing or wrong fault, wrong cause, bus access of a denied instruction, register or CSR written | 19 of 19 found |
-| PMP proof | RTL before the fix in `18a3d91` | proof fails, as expected |
 | Reserved-code proof | 2 errors: field check removed, `funct3` = 100 accepted | 2 of 2 found |
 | Interrupt proof | a trap that leaves `mstatus.MIE` set | found |
 | Divide proof | a run that asserts that no result ever waits, with PMP | fails, as expected |
@@ -371,23 +367,7 @@ Area of each option: [docs/configuration.md](docs/configuration.md#area-by-optio
 | Main round | 5.036 | 14.2.0 | everything in this report | as given above |
 | Versions of the GitHub workflow image (Ubuntu 24.04) | 5.020 | 13.2.0 | the 12 regression entries, `make test`, FreeRTOS demo | all pass |
 
-## 14. Errors found and fixed
-
-| Error | Configurations | Found by | Fixed in |
-| :--- | :--- | :--- | :--- |
-| `C.LUI` with `rd` = `x0` was not a HINT; `FENCE.I` did not refetch; `EBREAK` did not write `mtval` | all | architecture tests | `95517b0` |
-| Smepmp lockdown was stored but not enforced; atomics were not checked by the PMP | `SECURE=1` | tests added with the fix | `723476a` |
-| Machine interrupts depended on `MIE` in User mode; interrupt priority; misaligned atomics; unknown CSRs; unimplemented bits of `mstatus`, `mie`, `pmpcfg`; `MPP` without User mode; `mtval` of a fault over two words | as applicable | random co-simulation or review | `e138d21` |
-| A divide could return the result of the previous divide: an atomic, a divide with the shortest latency on a halfword boundary, then another divide | `SECURE=1`, from `2d6acdb` | formal check | `6326e65` |
-| An interrupt enabled by a CSR write or `MRET` was taken one instruction late | all | comparison with Spike | `18a3d91` |
-| An access or instruction over two words directly after a write to the PMP registers, `mseccfg` or `mstatus` had its first word checked with the old state | `SECURE=1`, from `2d6acdb` | comparison with Spike | `18a3d91` |
-| `mtval` of an illegal instruction in load or store format held the data address if PMP denied it | `SECURE=1` | comparison with Spike | `18a3d91` |
-| `mtval` of some illegal compressed instructions held the expanded form | compact | comparison with Spike | `18a3d91` |
-| `ECALL`, `EBREAK`, `MRET`, `WFI` with `rd` or `rs1` not zero were executed; SYSTEM with `funct3` = 100 accessed a CSR; MISC-MEM with `funct3` 2 to 7 did nothing | all | check of the instruction codes | `579c33a` |
-
-Each error since `e138d21` has a directed program ([section 3](#3-directed-tests)). The random generators now produce the sequences that showed the errors of `6326e65`, `18a3d91` and `579c33a`.
-
-## 15. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 ./run_tests.sh                                    # regression
