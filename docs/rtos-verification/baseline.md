@@ -1,19 +1,20 @@
 # FreeRTOS Verification Baseline Report: 3-SIPP-ESR Core
 
-**Document Version:** 1.0  
-**Target Core:** 3-SIPP-ESR (RV32IMAC + B, Zcb; 3-stage pipeline)  
-**Date:** 2026-10-18  
-**Baseline Git Commit:** `01d2a9fa31b34fd4c2879b072f39cb5c42710bdf`
+> This report describes the RTL of 2026-10-18 (added with `ef89234`). Results of the present RTL: [rtos/README.md](../../rtos/README.md), [tests.md](../../tests.md).
+
+**Document Version:** 1.0
+**Target Core:** 3-SIPP-ESR (RV32IMAC + B, Zcb; 3-stage pipeline)
+**Date:** 2026-10-18
 
 ---
 
 ## 1. Executive Summary
 
-This document establishes the reproducible baseline for verifying FreeRTOS support and evaluating real-time capabilities on the **3-SIPP-ESR** RISC-V processor.
+This document records the state from which the FreeRTOS tests of the **3-SIPP-ESR** RISC-V processor started.
 
-The core is an in-order, 3-stage (`F -> X -> W`) processor implementing the RV32IMAC ISA plus Bitmanip (`Zba`, `Zbb`, `Zbc`, `Zbs`) and `Zcb`. It features a direct-vectored Machine-mode trap model, a RISC-V standard Core Local Interruptor (CLINT), memory-mapped UART, and debug module.
+The core is an in-order, 3-stage (`F -> X -> W`) processor implementing the RV32IMAC ISA plus Bitmanip (`Zba`, `Zbb`, `Zbc`, `Zbs`) and `Zcb`. It has a Machine-mode trap model with direct mode, a RISC-V standard Core Local Interruptor (CLINT), memory-mapped UART, and debug module.
 
-All baseline targets in the repository test suite (`run_tests.sh`) pass. The original FreeRTOS demonstration (`build.sh rtos`) was inspected, verified, and found to have a toolchain header dependency that prevented out-of-the-box compilation with bare-metal GCC cross-compilers (`gcc-riscv64-unknown-elf`). With minimal freestanding standard headers added to the BSP (`bsp/stdlib.h`, `bsp/string.h`, and corresponding string primitives in `bsp/libc_stubs.c`), the demo compiles and runs deterministically.
+All baseline targets in the repository test suite (`run_tests.sh`) pass. The original FreeRTOS demonstration (`build.sh rtos`) was run and found to have a toolchain header dependency that prevented out-of-the-box compilation with bare-metal GCC cross-compilers (`gcc-riscv64-unknown-elf`). With minimal freestanding standard headers added to the BSP (`bsp/stdlib.h`, `bsp/string.h`, and corresponding string primitives in `bsp/libc_stubs.c`), the demo compiles and runs.
 
 ---
 
@@ -41,12 +42,12 @@ Every baseline entry listed in `tests/expected.txt` was executed against Verilat
 | Target Entry | Command | Exit Code | PASS Lines | FAIL Lines | Verdict | Notes |
 |:---|:---|:---:|:---:|:---:|:---:|:---|
 | `build.sh:sim` | `bash build.sh sim` | 0 | 1 | 1 | **PASS** | Directed smoke tests |
-| `build.sh:cosim` | `bash build.sh cosim` | 0 | 1 | 1 | **PASS** | Golden RV32IM model lock-step match |
-| `build.sh:rvfi` | `bash build.sh rvfi` | 0 | 2 | 1 | **PASS** | Formal retirement interface invariants |
+| `build.sh:cosim` | `bash build.sh cosim` | 0 | 1 | 1 | **PASS** | Smoke program matches the golden RV32IM model |
+| `build.sh:rvfi` | `bash build.sh rvfi` | 0 | 2 | 1 | **PASS** | RVFI trace invariants, in simulation |
 | `build.sh:zcb` | `bash build.sh zcb` | 0 | 3 | 3 | **PASS** | Zcb directed + load-bearing neg control |
 | `build.sh:trig` | `bash build.sh trig` | 0 | 6 | 1 | **PASS** | Sdtrig hardware triggers |
 | `build.sh:debug` | `bash build.sh debug` | 0 | 1 | 0 | **PASS** | JTAG Debug Module halt/resume/GPR access |
-| `build.sh:priv` | `bash build.sh priv` | 0 | 25 | 0 | **PASS** | 25 M/U privilege + PMP + N-trap tests |
+| `build.sh:priv` | `bash build.sh priv` | 0 | 25 | 0 | **PASS** | 24 M/U privilege, PMP, trigger and N-trap tests (the 25th PASS line is the total) |
 | `build.sh:axi` | `bash build.sh axi` | 0 | 1 | 0 | **PASS** | Standalone AXI4-Lite master bridge |
 | `build.sh:fpga` | `bash build.sh fpga` | 0 | 1 | 0 | **PASS** | FPGA top-level simulation (BRAM+UART) |
 
@@ -112,7 +113,7 @@ All 9 repository regression targets pass cleanly with exact count matching.
 1. **Interrupt Lines to Core:**
    * `irq_timer`: Asserted when `mtime >= mtimecmp` (MTIP, cause 7).
    * `irq_soft`: Driven by `msip` (MSIP, cause 3).
-   * `irq_ext`: Machine External Interrupt line (MEIP, cause 11). **NOTE:** In `three_sipp_esr_soc.sv` and `three_sipp_es_fpga.sv`, `irq_ext` is tied to `1'b0`.
+   * `irq_ext`: Machine External Interrupt line (MEIP, cause 11), an input of the core.
 2. **Interrupt Acceptance Condition (`take_irq`):**
    Interrupts are accepted on committing, non-branching instructions when `mstatus.MIE == 1` and `mie[cause] == 1`:
    ```verilog
@@ -126,31 +127,3 @@ All 9 repository regression targets pass cleanly with exact count matching.
    * Execution vectors directly to `mtvec` (direct mode: bits `1:0` fixed at `2'b00`).
 3. **Context Switch / Yield:**
    Triggered synchronously by `ECALL`. `portASM.S` traps to `freertos_risc_v_trap_handler`, saves caller/callee-saved registers to current TCB stack, updates `pxCurrentTCB`, and restores the new task context before executing `mret`.
-
----
-
-## 5. Verified Behavior vs. Unverified Assumptions
-
-| Capability | Current Status | Supporting Evidence | Limitations / Unverified Assumptions |
-|:---|:---:|:---|:---|
-| **RV32IMAC ISA Compliance** | **VERIFIED** | Co-simulation (`cosim.py`) & formal retire checks (`rvfi`) | Validated for Machine mode instructions; user-mode traps validated in `priv` test. |
-| **Basic FreeRTOS Preemption** | **VERIFIED** | `rtos/run_rtos.py` positive run | High priority Worker was preempted once; negative control proved tick requirement. |
-| **Queue / Semaphore Sync** | **VERIFIED** | 8 items sent/received in FIFO order | Tested only with 2 cooperative tasks and small message size (4 bytes). |
-| **Full Register State Preservation** | **UNVERIFIED** | Basic execution succeeded | Register clobbering across preemptive ISR was not verified with bit-pattern assertions on all 32 GPRs. |
-| **Stack Overflow Protection** | **UNVERIFIED** | Not configured | `configCHECK_FOR_STACK_OVERFLOW` was disabled (0). |
-| **Heap Exhaustion Handling** | **UNVERIFIED** | Not configured | `configUSE_MALLOC_FAILED_HOOK` was disabled (0). |
-| **External Interrupt Path (`irq_ext`)** | **UNVERIFIED** | Hardware line tied to 0 in SoC | Core CSR logic supports MEIP, but no platform interrupt controller (PLIC) is wired in SoC. |
-| **Interrupt Latency & Jitter** | **UNVERIFIED** | None | Cycle-accurate response times, handler entry latency, and jitter have not been measured. |
-| **Schedulability & WCET Bounds** | **UNVERIFIED** | None | No response-time analysis ($R_i \le D_i$) has been computed; zero deadline-miss tests have been executed. |
-| **Real-Time Capability** | **UNVERIFIED** | FreeRTOS boots, but timing guarantees are unproven | Demonstrating that FreeRTOS runs does NOT prove real-time capability. Upper timing bounds remain uncharacterized. |
-
----
-
-## 6. Next Steps
-
-With the baseline firmly established and documented, subsequent stages will:
-1. **Stage 2:** Deploy an expanded RTOS smoke-test verifying 32-register preservation, stack overflow hooks, heap boundary checks, and rapid multi-task preemption.
-2. **Stage 3:** Validate timer and software interrupt integration with cycle-level assertions, watchdog timeouts, and trap vector integrity checks.
-3. **Stage 4:** Introduce minimally invasive cycle instrumentation for interrupt latency, scheduler dispatch latency, and task execution times.
-4. **Stage 5:** Implement configurable stress workloads and rigorous Response-Time Analysis ($R_i = C_i + B_i + \sum \lceil R_i/T_j \rceil C_j$).
-5. **Stage 6:** Package the complete suite into a unified runner with JUnit/JSON reporting and deliver the final verification assessment.

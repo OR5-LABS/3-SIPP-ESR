@@ -8,15 +8,17 @@ is recorded in `mepc` (or `uepc` for a delegated user trap).
 
 | Cause | Condition |
 |-------|-----------|
-| 1 | instruction access / PMP fault |
+| 1 | instruction access fault (PMP) |
 | 2 | illegal instruction, including reserved codes such as `ECALL` with a register field that is not zero |
 | 3 | breakpoint (`EBREAK`, or a hardware trigger) |
 | 4 | misaligned `LR.W` |
-| 5 | load access / PMP fault |
+| 5 | load access fault (PMP) |
 | 6 | misaligned `SC.W` or `AMO` |
-| 7 | store/AMO access / PMP fault |
+| 7 | store/AMO access fault (PMP) |
 | 8 | environment call from User mode (`SECURE`) |
 | 11 | environment call from Machine mode |
+
+Access faults come from the PMP.
 
 ## Interrupts
 
@@ -40,7 +42,7 @@ On an accepted trap the core saves the PC to `mepc`, records the cause in
 
 ## Delegation to User mode (`N`)
 
-With `SECURE=1` and `USER_TRAPS=1` (off by default; the withdrawn `N` draft), selected exceptions can be
+With `SECURE=1` and `USER_TRAPS=1` (off by default; the `N` draft), selected exceptions can be
 delegated to User mode via `medeleg`. A delegated trap vectors to `utvec`, saves
 `uepc` / `ucause` / `utval`, keeps the core in User mode, and returns with
 `URET`. This lets a user-level runtime handle its own traps without entering

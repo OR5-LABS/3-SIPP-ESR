@@ -13,21 +13,26 @@ watchpoints.
 - **Single-step** — execute one instruction and re-enter debug.
 - **Register access** — read and write any GPR (and CSRs) through the abstract
   command interface while halted.
-- **`ebreak`** — with the relevant `dcsr` bit set, `ebreak` enters debug mode
-  instead of trapping.
+- **`ebreak`** — with `dcsr.ebreakm` set, `ebreak` enters debug mode
+  instead of trapping, in Machine and in User mode. `dcsr.prv` reads Machine.
 
 The DTM/DM (`rtl/three_sipp_esr_debug.sv`) follows the 0.13 debug specification
-(no program buffer; memory access through the system bus). It is tested with a
-bit-banged JTAG testbench only; it has not been tried with OpenOCD or GDB.
+with
+abstract register access and 32-bit system bus access; in the reference SoC the system bus
+reaches IMEM and DRAM. It is tested in simulation with a bit-banged JTAG testbench.
 `build.sh debug` halts the core, reads and writes GPRs and memory, single-steps,
 resumes, and checks that a halt during a divide loses nothing.
 
 ## Hardware triggers
 
-Both builds have two `mcontrol6` triggers (equal match only):
+The default and `SECURE` builds have two `mcontrol6` triggers with equal match:
 
 - **Execute (PC-match) breakpoint** — compares the PC with `tdata2`.
 - **Load/store (address-match) watchpoint** — compares the address of a data access with `tdata2`.
+
+A trigger is enabled by its `m` bit and then matches in Machine and in User mode.
+If the same instruction also causes another exception, a trigger with `action` = 0 leaves the
+cause of that exception in place.
 
 A trigger can raise a breakpoint exception (cause 3, `mtval` = the matched PC or
 address) or enter debug mode. Triggers are programmed through `tselect` /

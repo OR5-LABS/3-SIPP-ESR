@@ -2,8 +2,9 @@
 // three_sipp_esr_csr.sv — Machine-mode CSR file with trap/MRET support.
 //
 // Single read port (combinational) + single write port (CSR instructions),
-// plus a trap interface used by the EX stage. Implements the minimal M-mode
-// register set needed to take ECALL/EBREAK/illegal traps and return via MRET.
+// plus a trap interface used by the EX stage. Implements the M-mode
+// registers, cycle/instret and event counters and, as options, User mode and the PMP
+// registers with Smepmp.
 // ============================================================================
 `include "three_sipp_esr_pkg.sv"
 
@@ -15,7 +16,7 @@ module three_sipp_es_csr
   // bits[31:30]; extension bit = (letter - 'A'): I=8, M=12, C=2, F=5, X=23.
   parameter logic [XLEN-1:0] MISA_VAL =
       (32'b01 << 30) | (1 << 8) /*I*/ | (1 << 12) /*M*/,
-  // Security options (default OFF -> M-mode-only cores are byte-identical):
+  // Security options (default off: M-mode only)
   parameter bit U_MODE      = 1'b0,   // add User privilege mode + misa[U]
   parameter int PMP_REGIONS = 0,      // number of PMP regions (0 = no PMP)
   parameter bit HPM         = 1'b1    // mhpmcounter3..6 (0: they read 0)

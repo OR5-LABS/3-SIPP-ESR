@@ -1,14 +1,13 @@
 /* ==========================================================================
  * test_interrupt.c -- Stage 3: Timer & Interrupt Integration Test Suite.
  *
- * Exhaustively verifies:
+ * Checks:
  *   1. Hardware timer generation: CLINT mtime/mtimecmp match.
  *   2. Trap vectoring to freertos_risc_v_trap_handler.
- *   3. FreeRTOS tick advancement and delayed task wake fidelity.
+ *   3. FreeRTOS tick advancement and no early wake-up of delayed tasks.
  *   4. Machine Software Interrupt (MSIP) generation, vectoring, and handling.
  *   5. ISR-driven task notification (vTaskNotifyGiveFromISR / ulTaskNotifyTake).
- *   6. Competing timer and software interrupt safety without corruption.
- *   7. Identification and reporting of unwired interrupt lines (MEIP tied 0).
+ *   6. Software interrupts in a row while the timer tick runs: every notification arrives.
  * ========================================================================== */
 
 #include "FreeRTOS.h"

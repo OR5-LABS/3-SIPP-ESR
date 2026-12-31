@@ -5,7 +5,7 @@
 //   sim/tb_three_sipp_es_rvfi +IMEM=programs/build/smoke.hex
 //
 // Drives the smoke program and checks the core riscv-formal invariants on
-// three_sipp_es_core's RVFI port (proves the formal interface is wired correctly):
+// three_sipp_es_core's RVFI port (checks in simulation):
 //   1. rvfi_order is contiguous (increments by exactly 1 per retire).
 //   2. PC consistency: rvfi_pc_wdata[n] == rvfi_pc_rdata[n+1] (holds across
 //      branches, jumps AND traps).

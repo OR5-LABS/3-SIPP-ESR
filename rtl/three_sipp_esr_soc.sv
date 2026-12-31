@@ -2,7 +2,7 @@
 // three_sipp_esr_soc.sv — Minimal SoC wrapper for simulation/bring-up.
 //
 // Address map:
-//   0x0000_0000 .. : IMEM  (program, word array, combinational read; data-port
+//   0x0000_0000 .. : IMEM  (program, word array, synchronous read; data-port
 //                    stores reach it only with IMEM_DATA_WRITE=1)
 //   0x0200_xxxx    : CLINT (mtime/mtimecmp/msip)
 //   0x1000_0000    : UART  (console: 0x0 tx/status, 0x4 rx, 0x8 baud)
@@ -10,13 +10,13 @@
 //   0x8000_0000 .. : DRAM  (data, word array)
 //
 // IMEM is loaded from the +IMEM=<file> plusarg by the testbench via the
-// public `imem` array. Functional model: combinational memory; the FPGA
-// targets (see fpga/) wrap registered BRAM around the same core.
+// public `imem` array. The FPGA targets (see fpga/) use block RAM instead of
+// this model.
 // ============================================================================
 `include "three_sipp_esr_pkg.sv"
 
-// Build-time selection of the SECURE configuration (M/U privilege, PMP and
-// user-trap delegation): pass -DTHREE_SIPP_ES_SECURE, or override the SECURE parameter.
+// Build-time selection of the SECURE configuration (M/U privilege and PMP;
+// user-trap delegation is the separate core parameter USER_TRAPS): pass -DTHREE_SIPP_ES_SECURE, or override the SECURE parameter.
 // -DTHREE_SIPP_ES_IMEM_WRITABLE (or IMEM_DATA_WRITE=1) lets data-port stores write IMEM
 // (self-modifying / test code that keeps data in its code section); by default
 // such stores are dropped.

@@ -10,13 +10,11 @@
 // driven from X and dmem_rdata is sampled in W. Nothing uses the falling clock
 // edge, so every path has a full period.
 //
-// Hazards: results held in the X/W register are forwarded to X. A load, atomic or
-// multiply followed immediately by a user of its result stalls X for one cycle
-// (the value is then read from the register file).
+// Hazards: results held in the X/W register are forwarded to X. A load, atomic,
+// multiply, MIN/MAX, bit count or carry-less multiply followed immediately by a user of its
+// result stalls X for one cycle (the value is then read from the register file).
 // Control flow is predicted in F and checked in X; the redirect is applied from a
 // register, so a misprediction or trap costs 2 bubbles.
-//
-// Reuses the verified family leaf cells (ALU/muldiv/CSR/regfile).
 // ============================================================================
 `include "three_sipp_esr_pkg.sv"
 
@@ -30,7 +28,7 @@ module three_sipp_es_core
   // Dynamic branch prediction (gshare BHT + BTB), ON by default. Halfword-granular
   // (pc[1] in the index) so RVC 4-byte branches at 2-byte-aligned PCs can't alias a
   // neighbouring compressed instr into a false BTB hit. BPRED=0 = static predict-
-  // not-taken. Same design/verification path as three_sipp_es_core (see its comment).
+  // not-taken.
   parameter bit              BPRED     = 1,
   parameter int unsigned     BHT_BITS  = 8,   // 2^8 = 256 2-bit gshare counters
   parameter int unsigned     BTB_BITS  = 7,   // 2^7 = 128 direct-mapped BTB entries
@@ -45,7 +43,7 @@ module three_sipp_es_core
   parameter bit              HPM       = 1'b1,  // mhpmcounter3..6
   parameter int              NPMP      = 8,     // PMP entries with SECURE (0..8)
   parameter bit              FAST_DIV  = 1'b1,  // 1: 2 quotient bits per cycle, 0: 1 bit, smaller
-  // user-level traps with SECURE (medeleg, uret, u* CSRs: the withdrawn N extension)
+  // user-level traps with SECURE (medeleg, uret, u* CSRs: N extension draft)
   parameter bit              USER_TRAPS = 1'b0,
   // Area options (the defaults are the full-size core)
   parameter int unsigned     BTB_TGTW  = 31,    // stored target bits [BTB_TGTW:1]; the bits above come from the PC
@@ -631,9 +629,8 @@ module three_sipp_es_core
   // N-extension: user-level traps (uepc/ucause/utvec/uscratch/utval/ustatus/
   // uie/uip + URET + medeleg delegation to U). INLINED, SECURE-only.
   // ==========================================================================
-  // The shared three_sipp_es_csr models only M-mode; it cannot be extended (byte-
-  // identical family build). So the N architectural state and the delegate-to-U
-  // trap/return semantics live entirely here, layered over the M-mode CSR:
+  // three_sipp_es_csr does not contain the user-trap CSRs. The N architectural state and
+  // the delegate-to-U trap/return semantics live here, layered over the M-mode CSR:
   //   * A synchronous exception taken in U-mode whose cause bit is set in medeleg
   //     is delivered to U-mode: save uepc/ucause/utval, ustatus.UPIE<=UIE, UIE<=0,
   //     redirect to utvec, and priv STAYS U. Because priv doesn't change, the
@@ -658,9 +655,7 @@ module three_sipp_es_core
 
   logic [XLEN-1:0] utvec_r, uepc_r, ucause_r, utval_r, uscratch_r, medeleg_r;
   logic            ustatus_uie, ustatus_upie;   // ustatus.UIE (bit0), UPIE (bit4)
-  // uie/uip user-interrupt masks are modelled as storage only (no U-mode IRQ
-  // delivery in this in-order embedded core — user-timer/soft/ext lines are not
-  // routed to U). They read/write-back so software sees architectural CSRs.
+  // uie/uip are plain read/write registers; interrupts are taken in M-mode.
   logic [XLEN-1:0] uie_r, uip_r;
 
   wire is_ucsr = USERTRAPS &&
@@ -688,12 +683,7 @@ module three_sipp_es_core
   // ==========================================================================
   // Hardware triggers (RISC-V Debug "Sdtrig" / mcontrol6) — INLINED
   // ==========================================================================
-  // E-class ships TRIGGERS=2. Rather than instantiate the external
-  // three_sipp_es_trigger cell (which is NOT in the shared compliance file-list, so
-  // adding it would break the byte-identical build), the same mcontrol6 trigger
-  // register file + equal-match logic is inlined here, entirely local to
-  // 3-SIPP-ESR. It mirrors three_sipp_es_trigger.sv exactly (see that cell's header for
-  // the full mcontrol6 tdata1 layout). Two trigger slots, each selectable as an
+  // mcontrol6 trigger registers and equal-match logic. Two trigger slots, each selectable as an
   // EXECUTE (PC-match) breakpoint or a LOAD/STORE (address-match) watchpoint.
   // A match with action=1 requests Debug-Mode entry (like ebreak-to-debug);
   // action=0 raises a breakpoint exception. State never touches the shared
@@ -705,7 +695,7 @@ module three_sipp_es_core
   //   tinfo   (0x7A4) — read-only: bit6 set (mcontrol6 supported).
   //
   // mcontrol6 tdata1 bits used: [31:28]=type(6) [21]=hit0(sticky)
-  //   [15:12]=action(0=exc,1=debug) [6]=m(match in M-mode)
+  //   [15:12]=action(0=exc,1=debug) [6]=m(enables the slot; it then matches in M- and U-mode)
   //   [2]=execute [1]=store [0]=load.
   localparam int unsigned NTRIG = 2;
   localparam logic [3:0]  TTYPE_MC6 = 4'h6;
@@ -763,9 +753,9 @@ module three_sipp_es_core
   // ---- privilege + PMP (security: M/U memory isolation) --------------------
   // SECURE-only. The shared three_sipp_es_csr owns priv/PMP architectural state; two
   // combinational three_sipp_es_pmp checkers validate the fetch address (fx_pc) and the
-  // load/store address (alu_y) — both known here in X, exactly where every other
+  // load/store address (ea) — both known here in X, exactly where every other
   // synchronous trap resolves. Default (SECURE=0) ties everything off: priv stays
-  // M, no PMP logic, behaviour byte-identical.
+  // M, no PMP logic.
   wire [1:0]   cur_priv;
   wire         fetch_m, data_m, mmwp_w, mml_w;
   wire [127:0] pmpcfg_w;
@@ -863,7 +853,7 @@ module three_sipp_es_core
   // ---- combinational match over both slots (equal-match only) --------------
   // chk_valid gates on a real X-stage instruction that is NOT already frozen,
   // architecturally trapping, or in/entering debug. Execute matches fx_pc;
-  // load/store matches the data address alu_y.
+  // load/store matches the data address (ea).
   wire trig_chk_valid = TRIGGERS && ex_v && !ex_freeze && !dbg_mode && !irq_now;
   wire trig_mem_re    = ls_re;
   wire trig_mem_we    = ls_we;
@@ -959,8 +949,8 @@ module three_sipp_es_core
 
   // ---- N-extension: delegate-to-U decision ---------------------------------
   // A synchronous exception taken in U-mode is delivered to U iff its cause bit
-  // is set in medeleg. (Interrupts are never delegated here — no U-mode IRQ
-  // delivery in this core.) A delegated trap keeps priv=U, so the shared CSR's
+  // is set in medeleg. (Interrupts are taken in M-mode.)
+  // A delegated trap keeps priv=U, so the shared CSR's
   // M-mode trap machinery is simply suppressed (deleg gates trap_set below).
   wire deleg_trap = USERTRAPS && (cur_priv==2'b00) && ex_trap && !ex_freeze &&
                     medeleg_r[ex_cause];
@@ -1093,7 +1083,7 @@ module three_sipp_es_core
     evq_ld <= x_go && ls_re;
     evq_st <= x_go && ls_we;
   end
-  three_sipp_es_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<2)|(32'(ZB)<<1)|(1<<0)),  // RV32IMAC + Zbb (B)
+  three_sipp_es_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<2)|(32'(ZB)<<1)|(1<<0)),  // RV32IMAC, B with ZB=1
                 .U_MODE(SECURE), .PMP_REGIONS(SECURE ? NPMP : 0), .HPM(HPM)) u_csr (   // secure opt
     .clk(clk), .rst(rst),
     .csr_addr(csr_addr_eff), .csr_rdata(csr_rdata),

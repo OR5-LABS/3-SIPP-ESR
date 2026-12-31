@@ -52,7 +52,7 @@ jobs:
         if: failure()
         run: tail -n 60 build/test-logs/*.log
 
-      # Makefile test target: runs smoke test and RISC-V Architectural Compliance suite
+      # Makefile test target: runs the smoke test
       - name: Makefile test suite (make test)
         run: make test
 

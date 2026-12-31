@@ -5,9 +5,9 @@
  *   1. Kernel startup & scheduler operation.
  *   2. Multiple task creation and concurrent execution.
  *   3. Strict priority-based preemption.
- *   4. Context switching & exhaustive register state preservation (s0-s11, etc).
+ *   4. Context switching; registers s0-s11 preserved.
  *   5. Timer tick progression and monotonic task delay.
- *   6. Queue communication (FIFO integrity, full/empty blocking).
+ *   6. Queue communication (FIFO order).
  *   7. Counting & binary semaphore synchronization, task notifications.
  *   8. Heap & stack limit handling (safe oversized malloc rejection, high water mark).
  *   9. Repeated rapid task switches under asynchronous ticks without corruption.
@@ -142,10 +142,9 @@ static void vSyncTask( void *pv )
 }
 
 /* --------------------------------------------------------------------------
- * Phase 3: Exhaustive Register State Preservation Across Context Switch
+ * Phase 3: Preservation of s0-s11 Across a Context Switch
  * Loads known unique bit patterns into s0-s11 (callee-saved) and ensures
- * that after preemption / yielding to other tasks, ALL registers retain
- * their exact values.
+ * that they keep their values after vTaskDelay has switched to other tasks.
  * -------------------------------------------------------------------------- */
 static void vRegCheckTask( void *pv )
 {

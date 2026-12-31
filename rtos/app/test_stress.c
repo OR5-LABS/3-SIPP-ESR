@@ -8,8 +8,8 @@
  *   - Task 3 (Low Prio,  P=1): Continuous background CPU load.
  *
  * Deadline monitoring: Every periodic release verifies completion before D.
- * Negative Control (NEG_OVERLOAD): Overloads computation to prove the harness
- * reliably catches and reports deadline violations.
+ * Negative Control (NEG_OVERLOAD): an overload that must be reported as deadline
+ * misses.
  * ========================================================================== */
 
 #include "FreeRTOS.h"

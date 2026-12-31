@@ -1,20 +1,14 @@
 // ============================================================================
 // three_sipp_esr_axi_lite.sv — AXI4-Lite MASTER bridge for the 3-SIPP-ESR data port.
 //
-// E-class-grade cores ship a standard bus. This wrapper adapts 3-SIPP-ESR's simple
-// request/response memory interface (the same addr/wdata/byte-strobe shape as the
-// core's dmem port — dmem_addr/dmem_be/dmem_wdata/dmem_rdata plus dmem_re/dmem_we,
-// here presented as a valid/ready handshake so a single-cycle core can be
-// throttled) into a compliant AXI4-Lite MASTER: the five channels AW, W, B
+// Adapts a simple request/response memory interface (address, write data and byte
+// strobes like the dmem port of the core, but with a valid/ready handshake) to an
+// AXI4-Lite MASTER: the five channels AW, W, B
 // (writes) and AR, R (reads), each with VALID/READY handshakes and WSTRB byte
-// strobes. One outstanding transaction at a time (AXI4-Lite permits this) —
-// simple, correct, and directly synthesizable onto an AXI fabric.
+// strobes. One outstanding transaction at a time (AXI4-Lite permits this).
 //
-// OPTIONAL: this is a standalone leaf cell. The existing non-AXI three_sipp_es_soc and
-// the `run.sh three_sipp_es` compliance path never instantiate it, so they are
-// byte-for-byte unchanged. A design that wants an AXI bus wraps the core's dmem
-// port with this bridge: drive req_valid on (dmem_re | dmem_we), map dmem_be onto
-// req_wstrb, and hold the core until req_ready is seen and rsp_valid returns.
+// Standalone block for a requester that waits for req_ready and rsp_valid. The dmem port of
+// the core uses a fixed one-cycle response.
 //
 // AXI4-Lite conventions honoured:
 //   * 32-bit address + 32-bit data; WSTRB[3:0] byte strobes on writes.

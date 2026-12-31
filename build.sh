@@ -95,7 +95,7 @@ if [[ "$ACTION" == "rtos" ]]; then
 fi
 
 if [[ "$ACTION" == "rtos-suite" ]]; then
-  echo "Running comprehensive 3-SIPP-ESR FreeRTOS verification suite..."
+  echo "Running the 3-SIPP-ESR FreeRTOS test suite..."
   VERILATOR="$VRL" "$PY" rtos/run_all.py
   exit $?
 fi
@@ -191,7 +191,6 @@ fi
 
 if [[ "$ACTION" == "axi" ]]; then
   # OPTIONAL AXI4-Lite MASTER bridge — standalone leaf cell + slave-mem BFM tb.
-  # The default three_sipp_es_soc + compliance path never instantiate it (unchanged).
   echo "Building 3-SIPP-ESR AXI4-Lite MASTER bridge sim..."
   "$VRL" --binary -j 0 -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC --trace --timescale 1ns/1ps --Mdir sim -o tb_three_sipp_es_axi -I"$C" -I"$R" \
     "$C/three_sipp_esr_pkg.sv" "$R/three_sipp_esr_axi_lite.sv" tb/tb_three_sipp_es_axi.sv

@@ -1,7 +1,7 @@
 /* ==========================================================================
  * main.c -- 3-SIPP-ESR FreeRTOS demo.
  *
- * Proves a REAL preemptive RTOS running on the 3-SIPP-ESR core:
+ * Preemptive FreeRTOS on the 3-SIPP-ESR core:
  *   - Two tasks context-switching under PREEMPTIVE CLINT timer ticks.
  *   - A producer/consumer QUEUE (Producer -> Consumer, integer payloads).
  *   - A counting SEMAPHORE (Producer gives, Consumer takes).

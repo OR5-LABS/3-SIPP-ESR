@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_three_sipp_es_priv.sv — directed M/U + PMP testbench for 3-SIPP-ESR SECURE=1.
 //
-//   vvp sim/tb_three_sipp_es_priv +IMEM=programs/build/priv_<name>.hex
+//   sim/tb_three_sipp_es_priv +IMEM=programs/build/priv_<name>.hex
 //
 // Instantiates three_sipp_es_core with SECURE(1) directly (no SoC), with a simple
 // combinational memory covering IMEM (0x0000_0000..) and DRAM (0x8000_0000..).

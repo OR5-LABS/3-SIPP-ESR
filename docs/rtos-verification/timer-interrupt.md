@@ -1,23 +1,24 @@
 # Timer & Interrupt Integration Report: 3-SIPP-ESR Core
 
-**Document Version:** 1.0  
-**Target Architecture:** 3-SIPP-ESR (RV32IMAC + B, Zcb)  
-**Date:** 2026-10-18  
+> This report describes the RTL of 2026-10-18 (added with `ef89234`). Results of the present RTL: [rtos/README.md](../../rtos/README.md), [tests.md](../../tests.md).
+
+**Document Version:** 1.0
+**Target Architecture:** 3-SIPP-ESR (RV32IMAC + B, Zcb)
+**Date:** 2026-10-18
 
 ---
 
 ## 1. Overview and Hardware Topology
 
-The 3-SIPP-ESR processor accepts three standard RISC-V Machine-mode interrupt sources:
+The 3-SIPP-ESR processor accepts the standard RISC-V Machine-mode interrupts. The SoC drives two of them:
 
 | Interrupt Signal | RISC-V IRQ Name | MCAUSE | Source Hardware Block | SoC Implementation Status |
 |:---|:---|:---:|:---|:---:|
-| `irq_timer` | MTIP (Machine Timer) | `0x80000007` | CLINT (`mtime >= mtimecmp`) | **WIRED & FUNCTIONAL** |
-| `irq_soft` | MSIP (Machine Software) | `0x80000003` | CLINT (`msip[0]`) | **WIRED & FUNCTIONAL** |
-| `irq_ext` | MEIP (Machine External) | `0x8000000B` | Platform Interrupt Controller | **TIED TO 0 IN RTL** |
+| `irq_timer` | MTIP (Machine Timer) | `0x80000007` | CLINT (`mtime >= mtimecmp`) | **WIRED, TESTED** |
+| `irq_soft` | MSIP (Machine Software) | `0x80000003` | CLINT (`msip[0]`) | **WIRED, TESTED** |
 
 ### 1.1 Architectural Interrupt Pipeline Path
-In `rtl/three_sipp_esr_core.sv`, interrupt acceptance is gated strictly at the execute (`X`) stage boundary:
+In `rtl/three_sipp_esr_core.sv`, interrupt acceptance is gated at the execute (`X`) stage boundary:
 ```verilog
 wire take_irq = fx_valid && !ex_freeze && irq_req && !ex_trap && !dbg_freeze &&
                 !d_is_mret && !is_uret &&
@@ -36,9 +37,9 @@ When `take_irq` asserts:
 
 ---
 
-## 2. Supported vs. Unsupported Interrupt Paths
+## 2. Interrupt Paths
 
-### 2.1 Machine Timer Interrupt (MTIP) - Fully Supported
+### 2.1 Machine Timer Interrupt (MTIP)
 * **Memory Base:** CLINT at `0x0200_0000`.
 * **Hardware Timer Counter:** `mtime` at `0x0200_BFF8` (64-bit). In RTL simulation, increments by 1 every clock cycle.
 * **Comparator:** `mtimecmp` at `0x0200_4000` (64-bit).
@@ -46,9 +47,9 @@ When `take_irq` asserts:
   * FreeRTOS port calculates tick increments based on `configCPU_CLOCK_HZ / configTICK_RATE_HZ`.
   * In `xPortSysTickHandler`, the handler programs `mtimecmp = mtimecmp + increment` to schedule the next tick.
   * `xTaskIncrementTick()` is called, waking up blocked tasks whose delay expired.
-  * Preemption occurs seamlessly if a waking task has higher priority than the interrupted task.
+  * A context switch follows if a waking task has higher priority than the interrupted task.
 
-### 2.2 Machine Software Interrupt (MSIP) - Fully Supported
+### 2.2 Machine Software Interrupt (MSIP)
 * **Register:** `0x0200_0000` (`msip`). Bit 0 is writable by software.
 * **Operation:** Writing `1` to `0x0200_0000` asserts `irq_soft`, setting `mip[3]`.
 * **Integration with FreeRTOS:**
@@ -56,17 +57,6 @@ When `take_irq` asserts:
   * Vectors through `freertos_risc_v_trap_handler` to `freertos_risc_v_application_interrupt_handler`.
   * The ISR clears `CLINT_MSIP = 0` and unblocks tasks using `vTaskNotifyGiveFromISR(&xHigherPriorityTaskWoken)`.
   * Context switch is triggered via `portYIELD_FROM_ISR(xHigherPriorityTaskWoken)`.
-
-### 2.3 Machine External Interrupt (MEIP) - Unwired in SoC
-* In `rtl/three_sipp_esr_soc.sv`:
-  ```verilog
-  three_sipp_es_core ... .irq_ext(1'b0) ...
-  ```
-* In `fpga/three_sipp_es_fpga.sv`:
-  ```verilog
-  three_sipp_es_core ... .irq_ext(1'b0) ...
-  ```
-* **Implication:** The core datapath and CSR logic fully implement MEIP handling (`mie[11]`, `mip[11]`, cause 11), but no PLIC (Platform-Level Interrupt Controller) is instantiated in the current SoC. All peripheral events (UART) are currently polled or serviced synchronously.
 
 ---
 
@@ -77,9 +67,9 @@ The Stage 3 test harness (`rtos/app/test_interrupt.c` executed via `rtos/run_int
 | Test Case | Condition Tested | Observed Result | Status |
 |:---|:---|:---:|:---:|
 | **CLINT mtime hardware progression** | `mtime` advances monotonically with clock cycles | Cycle progression confirmed | **PASS** |
-| **Timer Interrupt Wake Fidelity** | Tasks sleeping on `vTaskDelay` wake at the precise tick count | 0 tick waking errors observed | **PASS** |
+| **Timer Interrupt Wake Fidelity** | Tasks sleeping on `vTaskDelay` do not wake before the requested tick | 0 early wake-ups in 6 delays of 5 ticks | **PASS** |
 | **Software Interrupt (MSIP) Handling** | Setting `msip` triggers cause 3 trap; ISR clears bit | 5/5 triggers handled and cleared | **PASS** |
-| **ISR-Driven Task Notification** | `vTaskNotifyGiveFromISR` immediately resumes blocked task | 5/5 notifications received | **PASS** |
-| **Competing Interrupts Stress** | Rapid back-to-back software interrupts under asynchronous timer ticks | 10/10 handled without state corruption | **PASS** |
+| **ISR-Driven Task Notification** | `vTaskNotifyGiveFromISR` resumes the blocked task | 5/5 notifications received | **PASS** |
+| **Competing Interrupts** | Software interrupts in a row while the timer tick runs | 10/10 notifications received | **PASS** |
 
 Execution confirmed with exit code 0 (`tohost = 1` at cycle 217,294).

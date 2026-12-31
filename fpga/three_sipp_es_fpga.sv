@@ -1,9 +1,9 @@
 // ============================================================================
-// three_sipp_es_fpga.sv — Synthesizable FPGA SoC for 3-SIPP-ESR (RV32IMC, 3-stage).
+// three_sipp_es_fpga.sv — Synthesizable FPGA SoC for 3-SIPP-ESR (default configuration).
 //
 // Board-independent minimal SoC: the core, a unified dual-port block RAM
-// ($readmemh init), UART, LEDs, a minimal CLINT and tohost. The JTAG Debug Module
-// is not instantiated here (the debug pins are tied off).
+// ($readmemh init), UART, LEDs, a minimal CLINT and tohost.
+// The debug inputs of the core are tied to 0.
 //
 // The core presents an address one clock before the data, so the block RAM is
 // clocked on the same rising edge as everything else. Peripherals see the

@@ -1,12 +1,11 @@
 /* ==========================================================================
  * test_timing.c -- Stage 4: Execution-Time and Response-Time Instrumentation.
  *
- * Measures cycle-accurate timing metrics on 3-SIPP-ESR:
+ * Measures times in clock cycles (mcycle) on 3-SIPP-ESR:
  *   1. Interrupt Latency: trigger assertion -> ISR handler entry.
- *   2. Scheduler Latency: task unblock in ISR -> task start execution.
+ *   2. Scheduler Latency: ISR handler entry -> task start execution.
  *   3. Task Execution Time: computation start -> computation end.
  *   4. End-to-End Response Time: event assertion -> task completion.
- *   5. Release Jitter: variation in periodic task release across ticks.
  * Emits structured measurement records over UART for automated analysis.
  * ========================================================================== */
 

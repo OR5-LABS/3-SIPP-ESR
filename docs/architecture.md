@@ -5,11 +5,8 @@ fetched, executed, and retired per cycle in the common case; variable-latency
 operations (divide, misaligned access, atomics) extend transparently
 through a small set of stall conditions.
 
-
-
 ## Pipeline
 ![3-SIPP-ESR Block Diagram](architecture.svg)
-
 
 - **F — fetch + predict.** The word requested in the previous cycle arrives, is
   aligned and (if compressed) expanded. The next fetch address is formed from
@@ -27,8 +24,8 @@ through a small set of stall conditions.
 ## Memory interface
 
 Both ports are **synchronous-read**: an address presented in one cycle returns
-data in the next, as block RAM and SRAM macros do. There are no wait states and
-no ready/valid handshake. The instruction port has a read enable, `imem_en`: while
+data in the next, as block RAM and SRAM macros do. Every access is
+answered in exactly one cycle. The instruction port has a read enable, `imem_en`: while
 it is 0 the memory must hold its last output.
 
 ## Hazard handling
@@ -47,7 +44,7 @@ it is 0 the memory must hold its last output.
 - **CSR accesses:** a CSR write takes effect one cycle after the instruction leaves
   X, and the next instruction waits for it. A CSR instruction also waits one cycle
   after another instruction, so that `minstret` is exact.
-- **Redirect:** mispredictions, traps, `mret` and `fence.i` are applied from a
+- **Redirect:** mispredictions, traps, interrupts, `mret` and `fence.i` are applied from a
   register and cost two bubbles.
 
 ## Datapath leaf cells

@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_three_sipp_es_fpga.sv — sim check of the synthesizable FPGA SoC.
 // Boots firmware.mem and verifies the demo runs: UART banner + LED activity.
-//   vvp sim/tb_three_sipp_es_fpga
+//   sim/tb_three_sipp_es_fpga     (built by ./build.sh fpga)
 // ============================================================================
 `timescale 1ns/1ps
 

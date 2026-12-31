@@ -59,7 +59,7 @@ TEST_STAGES = [
     },
     {
         "id": "stage2_smoke",
-        "name": "Stage 2: Comprehensive RTOS Smoke Suite (8 Sub-tests)",
+        "name": "Stage 2: RTOS Smoke Suite (8 Sub-tests)",
         "build_cmds": [["bash", BUILD_SH, "smoke"]],
         "runner": ["python3", os.path.join(HERE, "run_smoke.py")],
     },

@@ -2,9 +2,8 @@
 // three_sipp_esr_decode.sv — base RV32IM(C) instruction decoder (shared leaf cell).
 //
 // One combinational decode of the (already RVC-expanded) 32-bit instruction
-// into the family's control bundle + the selected immediate. This is the single
-// source of truth previously duplicated inline in every core; the 3-SIPP-ESR core instantiates it (extensions may wrap it
-// decode). Behaviour is byte-identical to the original inline decoders.
+// into the control signals + the selected immediate, bit manipulation and Zicond included.
+// Atomics, URET and the field checks of SYSTEM instructions are in three_sipp_esr_core.sv.
 // ============================================================================
 `include "three_sipp_esr_pkg.sv"
 

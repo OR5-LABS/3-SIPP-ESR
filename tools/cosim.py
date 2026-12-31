@@ -5,7 +5,7 @@ golden RV32IM ISA model, instruction by instruction.
   python tools/cosim.py --hex programs/build/smoke.hex \
       --sim sim/tb_three_sipp_es
 
-Exit code 0 = traces match (RTL is ISA-correct); non-zero = mismatch.
+Exit code 0 = traces match for this program; non-zero = mismatch.
 """
 import argparse, os, re, subprocess, sys
 
@@ -69,7 +69,7 @@ def main():
             print("[cosim] FAIL: trace lengths differ by more than one retire")
             sys.exit(2)
 
-    print(f"[cosim] MATCH — {n} retires identical. RTL is ISA-correct.")
+    print(f"[cosim] MATCH — {n} retires identical.")
     sys.exit(0)
 
 if __name__ == "__main__":

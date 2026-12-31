@@ -1,5 +1,0 @@
-RTL commit 579c33a, default configuration, xc7a100tcsg324-1, Vivado 2023.2, 105 MHz
-RESULT clk=105MHz WNS=0.286 WHS=0.022 (placed and routed against 0.4 ns of extra margin; these figures are without it)
-|    Instance    |         Module        | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
-| arty_top       |                 (top) |       5297 |       5095 |     202 |    0 | 1876 |     24 |      0 |          4 |
-|     u_core     |    three_sipp_es_core |       5225 |       5023 |     202 |    0 | 1741 |      0 |      0 |          4 |

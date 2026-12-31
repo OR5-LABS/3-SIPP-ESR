@@ -47,3 +47,8 @@ rtos/build/
 .idea/
 # benchmark simulation sources (not build output)
 !fpga/arty_bench/sim/
+
+# Output of test and benchmark runs
+results/
+docs/rtos-verification/results*
+rtos/timing_results.json

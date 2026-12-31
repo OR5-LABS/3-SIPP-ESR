@@ -1,9 +1,8 @@
 // ============================================================================
 // three_sipp_esr_debug.sv — RISC-V External Debug (Debug Spec 0.13.2) for 3-SIPP-ESR.
 //
-// Provides what PicoRV32 (only a partial/custom debug port) and a base SERV do
-// not ship by default: a *standard* Debug Transport Module (JTAG DTM) + Debug
-// Module (DM) that OpenOCD + GDB drive out of the box.
+// A Debug Transport Module (JTAG DTM) and a Debug Module (DM). Tested in simulation with a
+// JTAG testbench.
 //
 //   JTAG TAP (IDCODE / DTMCS / DMI / BYPASS)
 //     └─ DMI  →  Debug Module registers
@@ -12,8 +11,7 @@
 //                  sbcs / sbaddress0 / sbdata0     (System Bus Access: memory)
 //
 // The whole transport runs in the core clock domain by oversampling TCK with a
-// 2-FF synchroniser + rising-edge detect (TCK must be ≪ clk — true for any
-// real JTAG adapter). This keeps the design single-clock: synthesizable and
+// 2-FF synchroniser + rising-edge detect (TCK must be much slower than clk). This keeps the design single-clock: synthesizable and
 // directly co-simulable with the core, no async DMI CDC FIFO needed.
 //
 // Hart access:
